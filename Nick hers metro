@@ -1,0 +1,1865 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MetroBlock 3D — Fixed & Improved</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background: #87ceeb;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: #f8fafc;
+    }
+
+    #game-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      z-index: 0;
+      overflow: hidden;
+      background: linear-gradient(180deg, #60a5fa 0%, #bae6fd 65%, #bbf7d0 100%);
+    }
+
+    #three-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      display: block;
+      z-index: 0;
+    }
+
+    #damage-vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 8;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.14s ease-out;
+      background: radial-gradient(circle at center, transparent 48%, rgba(220, 38, 38, 0.52) 100%);
+    }
+
+    #damage-vignette.active {
+      opacity: 1;
+    }
+
+    #hud-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+      transition: opacity 0.2s ease;
+    }
+
+    #hud-layer.hud-hidden {
+      opacity: 0;
+      pointer-events: none !important;
+    }
+
+    .hud-interactive {
+      pointer-events: auto;
+    }
+
+    .glass-pill {
+      background: rgba(15, 23, 42, 0.74);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 8px 24px rgba(2, 6, 23, 0.34);
+    }
+
+    .hud-btn {
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow: 0 6px 18px rgba(2, 6, 23, 0.35);
+      touch-action: manipulation;
+    }
+
+    .hud-btn:active {
+      transform: scale(0.96);
+    }
+
+    body.clean-mode .clean-hide {
+      display: none !important;
+    }
+
+    #hud-restore-btn {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      right: max(12px, env(safe-area-inset-right));
+      z-index: 25;
+      pointer-events: none;
+      opacity: 0;
+      display: none;
+      transition: opacity 0.16s ease;
+    }
+
+    #hud-restore-btn.visible {
+      display: inline-flex;
+      pointer-events: auto;
+      opacity: 1;
+    }
+
+    #radar-card {
+      width: 224px;
+      background: rgba(15, 23, 42, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 18px;
+      padding: 8px;
+      box-shadow: 0 10px 28px rgba(2, 6, 23, 0.45);
+      pointer-events: auto;
+      transition: width 0.2s ease;
+    }
+
+    #radar-card.closed {
+      display: none !important;
+      pointer-events: none !important;
+    }
+
+    #radar-card.collapsed #radar-body-wrap {
+      display: none;
+    }
+
+    #radar-card.expanded {
+      width: 318px;
+    }
+
+    #minimap-canvas {
+      display: block;
+      width: 100%;
+      height: 166px;
+      border-radius: 12px;
+      background: #dbeafe;
+      border: 1px solid rgba(15, 23, 42, 0.25);
+    }
+
+    #radar-card.expanded #minimap-canvas {
+      height: 270px;
+    }
+    #radar-card.expanded #radar-building-directory { max-height: 150px; }
+    #radar-building-list span { overflow-wrap: anywhere; line-height: 1.25; }
+
+
+    #joy-base {
+      position: relative;
+      -webkit-user-select: none;
+      user-select: none;
+      width: 118px;
+      height: 118px;
+      border-radius: 9999px;
+      background: rgba(15, 23, 42, 0.56);
+      border: 2px solid rgba(255, 255, 255, 0.24);
+      backdrop-filter: blur(8px);
+      touch-action: none;
+      pointer-events: auto;
+    }
+
+    #joy-knob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 48px;
+      height: 48px;
+      margin-left: -24px;
+      margin-top: -24px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 32% 30%, #7dd3fc, #0284c7 70%, #0369a1);
+      border: 2px solid rgba(255, 255, 255, 0.65);
+      box-shadow: 0 6px 16px rgba(2, 132, 199, 0.5);
+      transform: translate3d(0px, 0px, 0px);
+      pointer-events: none;
+    }
+
+    /* Invisible, full-screen camera-look surface: drag anywhere to aim/look. */
+    #look-pad {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      touch-action: none;
+      pointer-events: none; /* Never intercept taps intended for game buttons. */
+      z-index: 1;
+      opacity: 0;
+    }
+    /* Camera look is handled at document level; visible controls always receive taps. */
+    #joy-base, #touch-controls button, #touch-controls > div { position: relative; z-index: 2; }
+    .hud-interactive { position: relative; z-index: 3; }
+
+    .action-circle {
+      border-radius: 9999px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      touch-action: manipulation;
+      pointer-events: auto;
+      box-shadow: 0 10px 24px rgba(2, 6, 23, 0.42);
+      border: 2px solid rgba(255, 255, 255, 0.35);
+    }
+
+    .action-circle:active {
+      transform: scale(0.94);
+    }
+
+    .panel-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(2, 6, 23, 0.62);
+      backdrop-filter: blur(6px);
+      display: none;
+      pointer-events: none;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+
+    .panel-backdrop.open {
+      display: flex;
+      pointer-events: auto;
+    }
+
+    .panel-card {
+      width: 100%;
+      max-width: 560px;
+      max-height: 86vh;
+      overflow-y: auto;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 22px;
+      padding: 16px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    #toast-banner {
+      position: fixed;
+      left: 50%;
+      top: 124px;
+      transform: translateX(-50%) translateY(-8px);
+      z-index: 35;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      max-width: min(92vw, 460px);
+    }
+
+    #toast-banner.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    #prompt-pill {
+      position: fixed;
+      left: 50%;
+      bottom: 154px;
+      transform: translateX(-50%);
+      z-index: 22;
+      pointer-events: none;
+      display: none;
+    }
+
+    #prompt-pill.visible {
+      display: inline-flex;
+    }
+
+    .scroll-thin::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .scroll-thin::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="three-canvas"></canvas>
+  </div>
+
+  <div id="damage-vignette" aria-hidden="true"></div>
+
+  <button id="hud-restore-btn" type="button" class="hud-btn rounded-full px-3.5 py-2 text-xs font-extrabold text-sky-200 items-center gap-1.5 cursor-pointer">
+    <span>👁️</span>
+    <span>Show HUD</span>
+  </button>
+
+  <div id="prompt-pill" class="glass-pill rounded-full px-4 py-1.5 text-xs font-extrabold text-amber-200 items-center gap-2 shadow-xl"></div>
+
+  <div id="toast-banner" class="glass-pill rounded-full px-4 py-2 text-xs font-bold text-white text-center shadow-xl"></div>
+
+  <div id="hud-layer">
+    <div class="space-y-2 max-w-full">
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <div class="glass-pill hud-interactive rounded-2xl px-3.5 py-2 space-y-1">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-extrabold">
+            <span class="text-sky-300">Metro City</span>
+            <span id="hud-time" class="text-amber-300">10:30 AM</span>
+            <span id="hud-hp" class="text-rose-400">❤️100/100</span>
+            <span id="hud-cash" class="text-emerald-400">$350</span>
+            <span id="hud-wanted" class="text-rose-400 tracking-wider">☆☆☆☆☆</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-bold text-slate-200">
+            <span id="hud-stamina" class="text-amber-200">⚡100%</span>
+            <span id="hud-loot" class="text-fuchsia-300">🎒0 ($0)</span>
+            <span id="hud-dating" class="text-pink-300">💕 Single</span>
+            <span id="hud-shift" class="text-amber-300"></span>
+            <span id="hud-weapon" class="text-rose-300"></span>
+            <span id="hud-weather" class="text-sky-200">☀️Clear</span>
+            <span id="hud-coords" class="text-teal-300">X:0 Z:8</span>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 hud-interactive">
+          <button id="btn-radar-toggle" type="button" class="hud-btn rounded-full px-3 py-1.5 text-xs font-extrabold bg-blue-600/90 hover:bg-blue-500 text-white flex items-center gap-1 cursor-pointer">
+            <span>🗺️</span>
+            <span>Radar</span>
+          </button>
+
+          <button id="btn-quick-save" type="button" class="hud-btn rounded-full px-3 py-1.5 text-xs font-extrabold text-emerald-100 bg-emerald-700/80 hover:bg-emerald-600 flex items-center gap-1 cursor-pointer" title="Save your progress">
+            <span>💾</span><span>Save</span>
+          </button>
+          <button id="btn-menu" type="button" class="hud-btn rounded-full px-3 py-1.5 text-xs font-extrabold text-white flex items-center gap-1.5 cursor-pointer">
+            <span>☰</span>
+            <span>Menu</span>
+            <span id="hud-qbadge" class="px-1.5 py-0.2 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black">6</span>
+          </button>
+
+          <button id="btn-cam" type="button" class="hud-btn rounded-full px-3 py-1.5 text-xs font-bold text-slate-100 hover:bg-slate-700/90 transition flex items-center gap-1 cursor-pointer">
+            <span>🎥</span>
+            <span id="hud-cam">3rd</span>
+          </button>
+
+          <button id="btn-char" type="button" class="hud-btn rounded-full px-3 py-1.5 text-xs font-bold text-amber-200 hover:bg-amber-700/80 transition flex items-center gap-1 cursor-pointer">
+            <span>🧍</span>
+            <span>Style</span>
+          </button>
+
+          <button id="btn-phone" type="button" class="hud-btn rounded-full px-3 py-1.5 text-xs font-bold text-sky-200 hover:bg-sky-700/80 transition flex items-center gap-1 cursor-pointer">
+            <span>📱</span>
+            <span>Phone</span>
+          </button>
+
+          <button id="btn-clean" type="button" class="hud-btn rounded-full px-2.5 py-1.5 text-xs font-bold text-emerald-200 hover:bg-slate-700/90 cursor-pointer" title="Toggle Clean View">
+            <span>✨</span>
+          </button>
+
+          <button id="btn-hide-hud" type="button" class="hud-btn rounded-full px-2.5 py-1.5 text-xs font-bold text-slate-200 hover:bg-slate-700/90 cursor-pointer" title="Hide HUD">
+            <span>👁️</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="event-banner" class="clean-hide glass-pill hud-interactive rounded-2xl px-3.5 py-1.5 flex items-center justify-between gap-2 text-xs font-extrabold max-w-md">
+        <div class="flex items-center gap-2 min-w-0">
+          <span>🎉</span>
+          <span id="hud-event-title" class="text-amber-200 truncate">City Market Day: +25% Loot &amp; Tips</span>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <span id="hud-event-timer" class="text-amber-300 font-mono">0:50</span>
+          <button id="btn-dismiss-event" type="button" aria-label="Close Event Banner" class="w-5 h-5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold flex items-center justify-center cursor-pointer">×</button>
+        </div>
+      </div>
+
+      <div id="quest-banner" class="clean-hide glass-pill hud-interactive rounded-2xl px-3.5 py-1.5 flex items-center justify-between gap-2 text-xs font-extrabold max-w-md">
+        <button id="btn-next-quest" type="button" class="flex items-center gap-2 min-w-0 text-left cursor-pointer">
+          <span id="hud-qnum" class="px-2 py-0.5 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[11px] font-black shrink-0">1/6</span>
+          <span id="hud-qtitle" class="text-slate-100 truncate">Quest: Visit Starbrew Reserve</span>
+        </button>
+        <button id="btn-dismiss-quest" type="button" aria-label="Close Quest Banner" class="w-5 h-5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold flex items-center justify-center shrink-0 cursor-pointer">×</button>
+      </div>
+    </div>
+
+    <div class="flex items-start justify-between my-auto py-1">
+      <div id="radar-card" data-radar-instance="primary">
+        <div class="flex items-center justify-between gap-1 px-0.5">
+          <span id="radar-title" class="text-[11px] font-extrabold text-slate-100 tracking-tight truncate">City Radar · X:0 Z:8</span>
+          <div class="flex items-center gap-1 shrink-0">
+            <button id="btn-radar-collapse" type="button" aria-label="Collapse or Expand Radar" class="w-6 h-6 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-[11px] font-bold text-slate-200 flex items-center justify-center cursor-pointer" title="Minimize / Restore Radar">-</button>
+            <button id="btn-radar-expand" type="button" aria-label="Zoom Radar" class="w-6 h-6 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-[11px] font-bold text-slate-200 flex items-center justify-center cursor-pointer" title="Zoom / Compact Radar">⤢</button>
+            <button id="btn-radar-close" type="button" aria-label="Close Radar" class="w-6 h-6 rounded-lg bg-rose-950/90 hover:bg-rose-800 text-xs font-bold text-rose-100 flex items-center justify-center cursor-pointer" title="Close Radar (M)">×</button>
+          </div>
+        </div>
+        <div id="radar-body-wrap" class="mt-1.5">
+          <canvas id="minimap-canvas"></canvas>
+          <div id="radar-building-directory" class="mt-1 max-h-24 overflow-y-auto rounded-lg border border-white/10 bg-slate-950/70 px-2 py-1 text-[9px] text-slate-100">
+            <div class="mb-1 flex items-center justify-between font-extrabold text-cyan-200"><span>BUILDING DIRECTORY</span><span id="radar-building-count">0 locations</span></div>
+            <div id="radar-building-list" class="grid grid-cols-2 gap-x-2 gap-y-0.5"></div>
+          </div>
+          <div id="radar-legend" class="mt-1 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-[9px] font-bold text-slate-200">
+            <span><i class="inline-block w-2 h-2 rounded-sm bg-blue-500 mr-1"></i>Shops</span>
+            <span><i class="inline-block w-2 h-2 rounded-sm bg-amber-500 mr-1"></i>Homes</span>
+            <span><i class="inline-block w-2 h-2 rounded-sm bg-violet-500 mr-1"></i>Landmarks</span>
+            <span><i class="inline-block w-2 h-2 rounded-sm bg-slate-500 mr-1"></i>Towers</span>
+            <span><i class="inline-block w-2 h-2 rounded-full bg-emerald-500 mr-1"></i>People</span>
+            <span><i class="inline-block w-2 h-2 rounded-full bg-rose-500 mr-1"></i>Cars</span>
+          </div>
+          <div class="grid grid-cols-3 gap-x-1.5 gap-y-0.5 mt-1.5 px-0.5 text-[10px] font-bold text-slate-200">
+            <div class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-blue-500 inline-block"></span>You</div>
+            <div class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-sky-400 inline-block"></span>Venues</div>
+            <div class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>Homes</div>
+            <div class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500 inline-block"></span>Cars</div>
+            <div class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-yellow-300 inline-block"></span>Quest</div>
+            <div class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>NPCs</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="touch-controls" class="flex items-end justify-between gap-2 pt-1">
+      <div class="flex flex-col items-start gap-1.5">
+        <div id="joy-base" aria-label="Move Joystick">
+          <div id="joy-knob"></div>
+        </div>
+      </div>
+
+      <div class="flex flex-col items-end gap-2.5">
+        <div id="look-pad" aria-label="Drag anywhere on the screen to look around"></div>
+
+        <div id="plane-touch-controls" class="hidden flex flex-col gap-1">
+          <button id="plane-climb" type="button" class="action-circle w-14 h-14 bg-gradient-to-b from-cyan-400 to-blue-700 text-white text-[10px] font-extrabold touch-none">⬆ CLIMB</button>
+          <button id="plane-descend" type="button" class="action-circle w-14 h-14 bg-gradient-to-b from-amber-400 to-orange-700 text-white text-[10px] font-extrabold touch-none">⬇ DESCEND</button>
+        </div>
+        <div class="flex items-center gap-3">
+          <button id="btn-jump" type="button" aria-label="Jump" class="action-circle w-14 h-14 bg-gradient-to-b from-violet-400 to-violet-700 text-white text-[11px] leading-tight cursor-pointer select-none touch-none">
+            <span class="text-base">⬆</span>
+            <span class="font-extrabold">JUMP</span>
+          </button>
+          <button id="btn-run" type="button" class="action-circle w-16 h-16 bg-gradient-to-b from-sky-400 to-blue-600 text-white text-[11px] leading-tight cursor-pointer">
+            <span>RUN</span>
+            <span class="text-[9px] opacity-85 font-bold">SHIFT</span>
+          </button>
+          <button id="btn-look-toggle" type="button" aria-pressed="true" class="action-circle w-14 h-14 bg-gradient-to-b from-indigo-400 to-indigo-700 text-white text-[10px] leading-tight cursor-pointer select-none">
+            <span class="text-base">👁</span><span class="font-extrabold">LOOK</span>
+          </button>
+
+          <button id="btn-shoot" type="button" class="action-circle w-16 h-16 bg-gradient-to-b from-rose-500 to-red-700 text-white text-[11px] leading-tight cursor-pointer">
+            <span>FIRE</span>
+          </button>
+          <button id="btn-act" type="button" class="action-circle w-20 h-20 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white text-xs leading-tight cursor-pointer">
+            <span>ACT</span>
+            <span class="text-[9px] opacity-90 font-bold">E / TAP</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="hub-modal" class="panel-backdrop">
+    <div class="panel-card scroll-thin">
+      <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-700/80">
+        <div>
+          <h2 class="text-base font-extrabold text-white">MetroBlock City Directory</h2>
+          <p class="text-xs text-slate-400">Walkable interiors, retail &amp; fast food, homes, loot &amp; save</p>
+        </div>
+        <button type="button" data-close-panel="hub-modal" aria-label="Close" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-base font-bold cursor-pointer">×</button>
+      </div>
+
+      <div class="flex flex-wrap gap-1.5 mb-3" id="hub-tabs">
+        <button type="button" data-hub-tab="venues" class="hub-tab px-3 py-1.5 rounded-xl text-xs font-extrabold bg-sky-600 text-white cursor-pointer">🏬 Venues</button>
+        <button type="button" data-hub-tab="homes" class="hub-tab px-3 py-1.5 rounded-xl text-xs font-extrabold bg-slate-800 text-slate-300 cursor-pointer">🏠 Homes</button>
+        <button type="button" data-hub-tab="bag" class="hub-tab px-3 py-1.5 rounded-xl text-xs font-extrabold bg-slate-800 text-slate-300 cursor-pointer">🎒 Bag &amp; Loot</button>
+        <button type="button" data-hub-tab="quests" class="hub-tab px-3 py-1.5 rounded-xl text-xs font-extrabold bg-slate-800 text-slate-300 cursor-pointer">🎯 Quests</button>
+        <button type="button" data-hub-tab="world" class="hub-tab px-3 py-1.5 rounded-xl text-xs font-extrabold bg-slate-800 text-slate-300 cursor-pointer">🌤️ World &amp; Save</button>
+        <button type="button" data-hub-tab="settings" class="hub-tab px-3 py-1.5 rounded-xl text-xs font-extrabold bg-slate-800 text-slate-300 cursor-pointer">⚙️ Settings</button>
+      </div>
+
+      <div id="hub-body" class="space-y-2.5 text-xs"></div>
+      <div class="flex justify-end pt-3 mt-3 border-t border-slate-700/80">
+        <button type="button" data-close-panel="hub-modal" class="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer">Close Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="action-modal" class="panel-backdrop">
+    <div class="panel-card scroll-thin">
+      <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-700/80">
+        <div>
+          <h3 id="action-title" class="text-base font-extrabold text-white">Location</h3>
+          <p id="action-sub" class="text-xs text-slate-400">Walk-in interaction</p>
+        </div>
+        <button type="button" data-close-panel="action-modal" aria-label="Close" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-base font-bold cursor-pointer">×</button>
+      </div>
+      <div id="action-body" class="space-y-2.5 text-xs"></div>
+      <div class="flex justify-end pt-3 mt-3 border-t border-slate-700/80">
+        <button type="button" data-close-panel="action-modal" class="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="phone-modal" class="panel-backdrop">
+    <div class="panel-card scroll-thin">
+      <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-700/80">
+        <div>
+          <h3 class="text-base font-extrabold text-white">📱 MetroPhone OS</h3>
+          <p id="phone-sub" class="text-xs text-slate-400">10:30 AM • 5G • GPS &amp; Bonds</p>
+        </div>
+        <button type="button" data-close-panel="phone-modal" aria-label="Close" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-base font-bold cursor-pointer">×</button>
+      </div>
+      <div id="phone-tabs" class="flex flex-wrap gap-1.5 mb-3">
+        <button type="button" data-ptab="gps" class="ptab px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-sky-600 text-white cursor-pointer">🧭 GPS</button>
+        <button type="button" data-ptab="contacts" class="ptab px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-slate-800 text-slate-300 cursor-pointer">💬 Contacts</button>
+        <button type="button" data-ptab="bank" class="ptab px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-slate-800 text-slate-300 cursor-pointer">🏦 Bank</button>
+        <button type="button" data-ptab="aircraft" class="ptab px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-slate-800 text-slate-300 cursor-pointer">✈️ Aircraft</button>
+        <button type="button" data-ptab="weapons" class="ptab px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-slate-800 text-slate-300 cursor-pointer">🎡 Weapons</button>
+        <button type="button" data-ptab="loot" class="ptab px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-slate-800 text-slate-300 cursor-pointer">💎 Loot</button>
+        <button type="button" data-ptab="quests" class="ptab px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-slate-800 text-slate-300 cursor-pointer">🎯 Quests</button>
+        <button type="button" data-ptab="chest" class="ptab px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-slate-800 text-slate-300 cursor-pointer">📦 Chest</button>
+        <button type="button" data-ptab="torch" class="ptab px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-slate-800 text-slate-300 cursor-pointer">🔦 Torch &amp; Log</button>
+      </div>
+      <div id="phone-body" class="space-y-2.5 text-xs"></div>
+      <div class="flex justify-end pt-3 mt-3 border-t border-slate-700/80">
+        <button type="button" data-close-panel="phone-modal" class="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer">Lock / Close Phone (P / Esc)</button>
+      </div>
+    </div>
+  </div>
+
+  <template id="chest-template">
+        <button type="button" data-cheat="flight" class="px-3 py-2 rounded-xl bg-cyan-900 hover:bg-cyan-800 text-white font-extrabold cursor-pointer">🪽 Toggle Free Flight</button>
+        <button type="button" data-cheat="spawn_wand" class="px-3 py-2 rounded-xl bg-gradient-to-b from-fuchsia-500 to-indigo-800 hover:from-fuchsia-400 text-white font-extrabold cursor-pointer">🪄 Spawn Wand</button>
+        <button type="button" data-cheat="platform_wand" class="px-3 py-2 rounded-xl bg-gradient-to-b from-cyan-500 to-violet-700 hover:from-cyan-400 text-white font-extrabold cursor-pointer">🪄 Platform Wand</button>
+        <button type="button" data-cheat="money" class="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold cursor-pointer">💰 +$10,000</button>
+        <button type="button" data-cheat="moneybig" class="px-3 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white font-bold cursor-pointer">💰 +$100,000</button>
+        <button type="button" data-cheat="gun_pistol" class="px-3 py-2 rounded-xl bg-rose-700 hover:bg-rose-600 text-white font-bold cursor-pointer">🔫 Pistol + ammo</button>
+        <button type="button" data-cheat="gun_smg" class="px-3 py-2 rounded-xl bg-rose-700 hover:bg-rose-600 text-white font-bold cursor-pointer">🔫 SMG + ammo</button>
+        <button type="button" data-cheat="gun_rifle" class="px-3 py-2 rounded-xl bg-rose-800 hover:bg-rose-700 text-white font-bold cursor-pointer">🔫 Assault Rifle</button>
+        <button type="button" data-cheat="gun_heavy" class="px-3 py-2 rounded-xl bg-rose-900 hover:bg-rose-800 text-white font-bold cursor-pointer">🔫 Heavy Rifle</button>
+        <button type="button" data-cheat="gun_launcher" class="px-3 py-2 rounded-xl bg-red-900 hover:bg-red-800 text-white font-bold cursor-pointer">💥 Launcher</button>
+        <button type="button" data-cheat="ammo" class="px-3 py-2 rounded-xl bg-orange-700 hover:bg-orange-600 text-white font-bold cursor-pointer">📦 +99 Ammo</button>
+        <button type="button" data-cheat="car" class="px-3 py-2 rounded-xl bg-sky-700 hover:bg-sky-600 text-white font-bold cursor-pointer">🚗 Spawn Car</button>
+        <button type="button" data-cheat="npc" class="px-3 py-2 rounded-xl bg-violet-700 hover:bg-violet-600 text-white font-bold cursor-pointer">🧍 Spawn NPC</button>
+        <button type="button" data-cheat="criminal" class="px-3 py-2 rounded-xl bg-fuchsia-800 hover:bg-fuchsia-700 text-white font-bold cursor-pointer">😈 Spawn Criminal</button>
+        <button type="button" data-cheat="building" class="px-3 py-2 rounded-xl bg-amber-700 hover:bg-amber-600 text-white font-bold cursor-pointer">🏢 Spawn Building</button>
+        <button type="button" data-cheat="heal" class="px-3 py-2 rounded-xl bg-teal-700 hover:bg-teal-600 text-white font-bold cursor-pointer">❤️ Full HP + Armor</button>
+        <button type="button" data-cheat="clearwanted" class="px-3 py-2 rounded-xl bg-blue-700 hover:bg-blue-600 text-white font-bold cursor-pointer">☆ Clear Wanted</button>
+        <button type="button" data-cheat="wanted" class="px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold cursor-pointer">★ +1 Wanted</button>
+        <button type="button" data-cheat="gang" class="px-3 py-2 rounded-xl bg-pink-700 hover:bg-pink-600 text-white font-bold cursor-pointer">🕶️ Join / Leave Gang</button>
+        <button type="button" data-cheat="clear_platforms" class="px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold cursor-pointer">🧹 Clear Platforms</button>
+        <button type="button" data-cheat="nuke" class="px-3 py-2 rounded-xl bg-red-950 hover:bg-red-900 border border-red-500 text-red-100 font-extrabold cursor-pointer">☢️ NUKE</button>
+        <button type="button" data-cheat="gauntlet" class="px-3 py-2 rounded-xl bg-gradient-to-b from-yellow-500 to-purple-800 hover:from-yellow-400 text-white font-extrabold cursor-pointer">🧤 Infinity Gauntlet</button>
+        <button type="button" data-cheat="revive" class="px-3 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold cursor-pointer">✨ Revive Everyone</button>
+        <button type="button" data-cheat="godmode" class="px-3 py-2 rounded-xl bg-yellow-700 hover:bg-yellow-600 text-white font-bold cursor-pointer">🛡️ Toggle God Mode</button>
+        <button type="button" data-cheat="allguns" class="px-3 py-2 rounded-xl bg-rose-950 hover:bg-rose-900 text-white font-bold cursor-pointer">🧰 All Weapons + Ammo</button>
+        <button type="button" data-cheat="traffic" class="px-3 py-2 rounded-xl bg-sky-900 hover:bg-sky-800 text-white font-bold cursor-pointer">🚦 Clear Traffic</button>
+        <button type="button" data-cheat="chaos" class="px-3 py-2 rounded-xl bg-orange-800 hover:bg-orange-700 text-white font-bold cursor-pointer">🌪️ Spawn Crowd (x15)</button>
+        <button type="button" data-cheat="speed" class="px-3 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-600 text-white font-bold cursor-pointer">⚡ Super Speed</button>
+        <button type="button" data-cheat="night" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer">🌙 Skip Time +6h</button>
+        <button type="button" data-cheat="million" class="px-3 py-2 rounded-xl bg-emerald-950 hover:bg-emerald-900 border border-emerald-400/40 text-emerald-100 font-extrabold cursor-pointer">💸 +$1,000,000</button>
+        <button type="button" data-cheat="maxstats" class="px-3 py-2 rounded-xl bg-teal-800 hover:bg-teal-700 text-white font-bold cursor-pointer">💖 Max HP, Armor &amp; Stamina</button>
+        <button type="button" data-cheat="jump" class="px-3 py-2 rounded-xl bg-cyan-800 hover:bg-cyan-700 text-white font-bold cursor-pointer">🦘 MEGA JUMP</button>
+        <button type="button" data-cheat="turbo" class="px-3 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white font-bold cursor-pointer">🏃 Turbo Speed</button>
+        <button type="button" data-cheat="downtown" class="px-3 py-2 rounded-xl bg-sky-800 hover:bg-sky-700 text-white font-bold cursor-pointer">📍 Teleport: Downtown</button>
+        <button type="button" data-cheat="war_us_china" class="px-3 py-2 rounded-xl bg-red-900 hover:bg-red-800 text-white font-extrabold cursor-pointer">🇺🇸⚔️🇨🇳 Start US vs China War</button>
+        <button type="button" data-cheat="war_stop" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer">🕊️ Stop Country War</button>
+        <button type="button" data-cheat="animals" class="px-3 py-2 rounded-xl bg-amber-800 hover:bg-amber-700 text-white font-bold cursor-pointer">🐻 Spawn Wild Animals</button>
+        <button type="button" data-cheat="pets" class="px-3 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white font-bold cursor-pointer">🐶 Spawn Friendly Pets</button>
+        <button type="button" data-cheat="party" class="px-3 py-2 rounded-xl bg-fuchsia-800 hover:bg-fuchsia-700 text-white font-bold cursor-pointer">🎉 Street Party</button>
+        <button type="button" data-cheat="moon" class="px-3 py-2 rounded-xl bg-indigo-950 hover:bg-indigo-900 text-white font-bold cursor-pointer">🌙 Low Gravity</button>
+        <button type="button" data-cheat="weatherstorm" class="px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold cursor-pointer">⛈️ Storm Mode</button>
+        <button type="button" data-cheat="airport" class="px-3 py-2 rounded-xl bg-sky-900 hover:bg-sky-800 text-white font-bold cursor-pointer">✈️ Teleport: Airport</button>
+        <button type="button" data-cheat="sunrise" class="px-3 py-2 rounded-xl bg-amber-700 hover:bg-amber-600 text-white font-bold cursor-pointer">🌅 Set Sunrise</button>
+        <button type="button" data-cheat="weather" class="px-3 py-2 rounded-xl bg-blue-800 hover:bg-blue-700 text-white font-bold cursor-pointer">🌦️ Toggle Weather</button>
+        <button type="button" data-cheat="maxwanted" class="px-3 py-2 rounded-xl bg-rose-950 hover:bg-rose-900 text-white font-bold cursor-pointer">🚨 MAX WANTED LEVEL</button>
+        <button type="button" data-cheat="mega_crowd" class="px-3 py-2 rounded-xl bg-fuchsia-900 hover:bg-fuchsia-800 text-white font-bold cursor-pointer">🎉 Spawn Mega Crowd (x40)</button>
+        <button type="button" data-cheat="cash_burst" class="px-3 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold cursor-pointer">💵 Cash Burst (+$25,000)</button>
+        <button type="button" data-cheat="car_rally" class="px-3 py-2 rounded-xl bg-cyan-900 hover:bg-cyan-800 text-white font-bold cursor-pointer">🏎️ Spawn Car Rally</button>
+        <button type="button" data-cheat="disco" class="px-3 py-2 rounded-xl bg-fuchsia-950 hover:bg-fuchsia-900 text-white font-bold cursor-pointer">🪩 Disco Crowd (x20)</button>
+        <button type="button" data-cheat="giant" class="px-3 py-2 rounded-xl bg-violet-900 hover:bg-violet-800 text-white font-bold cursor-pointer">🦖 Giant Mode</button>
+        <button type="button" data-cheat="tiny" class="px-3 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white font-bold cursor-pointer">🐜 Tiny Mode</button>
+        <button type="button" data-cheat="normal_size" class="px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold cursor-pointer">📏 Normal Size</button>
+        <button type="button" data-cheat="sky_jump" class="px-3 py-2 rounded-xl bg-sky-900 hover:bg-sky-800 text-white font-bold cursor-pointer">🚀 Super Sky Jump</button>
+        <button type="button" data-cheat="clear_animals" class="px-3 py-2 rounded-xl bg-amber-950 hover:bg-amber-900 text-white font-bold cursor-pointer">🧹 Remove All Animals</button>
+        <button type="button" data-cheat="prison" class="px-3 py-2 rounded-xl bg-orange-900 hover:bg-orange-800 text-white font-bold cursor-pointer">🏛️ Build Prison + Inmates</button>
+        <button type="button" data-cheat="inmates" class="px-3 py-2 rounded-xl bg-orange-800 hover:bg-orange-700 text-white font-bold cursor-pointer">🟠 Spawn 8 Inmates</button>
+        <button type="button" data-cheat="prison_riot" class="px-3 py-2 rounded-xl bg-red-900 hover:bg-red-800 text-white font-bold cursor-pointer">🚨 Prison Riot</button>
+        <button type="button" data-cheat="prison_guards" class="px-3 py-2 rounded-xl bg-blue-900 hover:bg-blue-800 text-white font-bold cursor-pointer">👮 Prison Police Squad</button>
+        <button type="button" data-cheat="clear_inmates" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer">🧹 Clear Inmates</button>
+        <button type="button" data-cheat="godzilla" class="px-3 py-2 rounded-xl bg-emerald-950 hover:bg-emerald-900 border border-emerald-400/40 text-white font-extrabold cursor-pointer">🦖 SPAWN GODZILLA</button>
+        <button type="button" data-cheat="military" class="px-3 py-2 rounded-xl bg-green-900 hover:bg-green-800 text-white font-bold cursor-pointer">🪖 Deploy Military</button>
+        <button type="button" data-cheat="clear_monsters" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer">🧹 Clear Godzilla + Military</button>
+        <button type="button" data-cheat="meteor" class="px-3 py-2 rounded-xl bg-rose-950 hover:bg-rose-900 text-white font-bold cursor-pointer">☄️ Meteor Shower</button>
+        <button type="button" data-cheat="airstrike" class="px-3 py-2 rounded-xl bg-red-950 hover:bg-red-900 border border-orange-400 text-white font-extrabold cursor-pointer">🚀 Call Airstrike</button>
+        <button type="button" data-cheat="avengers" class="px-3 py-2 rounded-xl bg-purple-950 hover:bg-purple-900 border border-fuchsia-400 text-white font-extrabold cursor-pointer">🦸 Spawn Aggressive Avengers</button>
+        <button type="button" data-cheat="vision" class="px-3 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 border border-cyan-300 text-white font-extrabold cursor-pointer">💚 Spawn Vision</button>
+        <button type="button" data-cheat="dr_doom" class="px-3 py-2 rounded-xl bg-emerald-950 hover:bg-emerald-900 border border-emerald-400 text-white font-extrabold cursor-pointer">🟢 Spawn Doctor Doom</button>
+        <button type="button" data-cheat="ultron" class="px-3 py-2 rounded-xl bg-red-950 hover:bg-red-900 border border-red-400 text-white font-extrabold cursor-pointer">🤖 Spawn Ultron</button>
+        <button type="button" data-cheat="clear_doom_ultron" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer">🧹 Clear Doom + Ultron</button>
+        <button type="button" data-cheat="thanos" class="px-3 py-2 rounded-xl bg-violet-950 hover:bg-violet-900 border border-amber-400 text-white font-extrabold cursor-pointer">🟣 Spawn Thanos</button>
+        <button type="button" data-cheat="ironman" class="px-3 py-2 rounded-xl bg-red-700 hover:bg-red-600 text-white font-extrabold cursor-pointer">🤖 Spawn Detailed Iron Man</button>
+        <button type="button" data-cheat="infinity_ironman" class="px-3 py-2 rounded-xl bg-violet-800 hover:bg-violet-700 text-white font-extrabold cursor-pointer">💎 Infinity Stones Iron Man</button>
+        <button type="button" data-cheat="clear_ironman" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer">🧹 Clear Iron Man</button>
+        <button type="button" data-cheat="clear_vision" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer">🧹 Clear Vision</button>
+        <button type="button" data-cheat="clear_thanos" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer">🧹 Clear Thanos</button>
+        <button type="button" data-cheat="clear_avengers" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer">🧹 Clear Avengers</button>
+  </template>
+
+  <div id="char-modal" class="panel-backdrop">
+    <div class="panel-card scroll-thin">
+      <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-700/80">
+        <div>
+          <h3 class="text-base font-extrabold text-white">Character Style &amp; Identity</h3>
+          <p class="text-xs text-slate-400">Live 3D rig appearance • Saved to localStorage</p>
+        </div>
+        <button type="button" data-close-panel="char-modal" aria-label="Close" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-base font-bold cursor-pointer">×</button>
+      </div>
+      <div id="char-body" class="space-y-3 text-xs"></div>
+      <div class="flex justify-end pt-3 mt-3 border-t border-slate-700/80">
+        <button type="button" data-close-panel="char-modal" class="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function loadThreeWithFallback() {
+      const urls = [
+        'https://unpkg.com/three@0.160.0/build/three.min.js',
+        'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js',
+        'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js'
+      ];
+      let idx = 0;
+
+      function tryNext() {
+        if (window.THREE) {
+          window.dispatchEvent(new Event('three-ready'));
+          return;
+        }
+        if (idx >= urls.length) {
+          const banner = document.getElementById('toast-banner');
+          if (banner) {
+            banner.textContent = 'Three.js CDN unavailable — check connection.';
+            banner.classList.add('show');
+          }
+          return;
+        }
+        const s = document.createElement('script');
+        s.src = urls[idx++];
+        s.async = true;
+        s.onload = () => {
+          if (window.THREE) window.dispatchEvent(new Event('three-ready'));
+          else tryNext();
+        };
+        s.onerror = tryNext;
+        document.head.appendChild(s);
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', tryNext, { once: true });
+      } else {
+        tryNext();
+      }
+    })();
+  </script>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'metroblock_3d_save_v5';
+
+      const LOOT_TYPES = [
+        { id: 'phone', name: 'Smartphone', icon: '📱', value: 160, color: 0x38bdf8 },
+        { id: 'laptop', name: 'Pro Laptop', icon: '💻', value: 270, color: 0x94a3b8 },
+        { id: 'watch', name: 'Luxury Watch', icon: '⌚', value: 330, color: 0xfbbf24 },
+        { id: 'bullion', name: 'Gold Bullion', icon: '🪙', value: 560, color: 0xf59e0b },
+        { id: 'cash', name: 'Cash Stack', icon: '💵', value: 220, color: 0x22c55e },
+        { id: 'art', name: 'Art & Jewelry', icon: '💎', value: 440, color: 0xe879f9 }
+      ];
+
+      const SHOP_ITEMS = [
+        // Medical
+        { id: 'medkit', name: 'First Aid Kit', price: 60, cat: 'medical', heal: 40, info: '+40 HP', shops: ['walmart', 'metro_clinic', 'target'] },
+        { id: 'bandage', name: 'Trauma Bandage', price: 25, cat: 'medical', heal: 18, info: '+18 HP (cheap)', shops: ['walmart', 'metro_clinic'] },
+        { id: 'stim', name: 'Adrenal Stim', price: 90, cat: 'medical', heal: 15, stamina: 40, info: '+15 HP & +40 Stamina', shops: ['metro_clinic', 'iron_gym'] },
+        // Energy / food
+        { id: 'coffee', name: 'Espresso Shot', price: 35, cat: 'food', stamina: 60, info: '+60 Stamina', shops: ['starbrew', 'walmart', 'target'] },
+        { id: 'energy_drink', name: 'Voltage Energy', price: 28, cat: 'food', stamina: 45, info: '+45 Stamina', shops: ['walmart', 'target', 'neon_arcade'] },
+        { id: 'burger', name: 'City Burger', price: 22, cat: 'food', heal: 20, stamina: 15, info: '+20 HP & +15 Stamina', shops: ['mcdonalds', 'corner_deli'] },
+        { id: 'protein', name: 'Protein Shake', price: 40, cat: 'food', stamina: 50, maxStaminaBoost: 5, info: '+50 Stamina, +5 max stamina temp', shops: ['iron_gym'] },
+        // Armor / combat gear
+        { id: 'vest', name: 'Kevlar Vest', price: 175, cat: 'gear', armor: 35, info: '+35 Armor', shops: ['walmart', 'target'] },
+        { id: 'helmet', name: 'Tactical Helmet', price: 120, cat: 'gear', armor: 20, info: '+20 Armor', shops: ['walmart'] },
+        { id: 'sneakers', name: 'Sprint Sneakers', price: 95, cat: 'gear', speedBoost: 1.12, info: '+12% run speed (equip)', shops: ['target', 'iron_gym'] },
+        { id: 'pistol', name: 'Street Pistol', price: 350, cat: 'weapon', ammo: 24, info: 'Equip gun • R / click to fire', shops: ['walmart', 'premier_motors'] },
+        { id: 'ammo_box', name: 'Ammo Box (24)', price: 60, cat: 'weapon', ammo: 24, info: '+24 rounds', shops: ['walmart', 'premier_motors', 'metro_pd'] },
+        { id: 'shotgun', name: 'Riot Shotgun', price: 650, cat: 'weapon', ammo: 12, info: 'Wide blast, heavy gore', shops: ['premier_motors'] },
+        { id: 'smg', name: 'Rapid SMG', price: 900, cat: 'weapon', ammo: 40, info: 'Fast fire, shreds targets', shops: ['premier_motors'] },
+        { id: 'rifle', name: 'Assault Rifle', price: 1400, cat: 'weapon', ammo: 30, info: 'High damage, long range', shops: ['premier_motors'] },
+        { id: 'heavy_rifle', name: 'Heavy Battle Rifle', price: 2200, cat: 'weapon', ammo: 20, info: 'Brutal damage • big mess', shops: ['premier_motors'] },
+        { id: 'launcher', name: 'Impact Launcher', price: 3500, cat: 'weapon', ammo: 6, info: 'Explosive splash • max destruction', shops: ['premier_motors'] },
+        // Romance gifts
+        { id: 'flowers', name: 'Bouquet of Flowers', price: 45, cat: 'romance', romance: 14, info: '+14 Romance gift', shops: ['walmart', 'target', 'luxe_jewel'] },
+        { id: 'chocolates', name: 'Fancy Chocolates', price: 40, cat: 'romance', romance: 12, info: '+12 Romance gift', shops: ['target', 'starbrew', 'luxe_jewel'] },
+        { id: 'perfume', name: 'Night Perfume', price: 85, cat: 'romance', romance: 18, info: '+18 Romance gift', shops: ['luxe_jewel', 'velvet_lounge'] },
+        { id: 'ring', name: 'Promise Ring', price: 220, cat: 'romance', romance: 30, info: '+30 Romance • marriage key', shops: ['luxe_jewel'] },
+        { id: 'wedding_band', name: 'Wedding Band Set', price: 450, cat: 'romance', romance: 40, info: '+40 Romance • luxury gift', shops: ['luxe_jewel'] },
+        // Tech / tools
+        { id: 'phone_upgrade', name: 'MetroPhone Pro', price: 180, cat: 'tech', info: 'Better GPS tips & torch range', shops: ['pixel_tech'] },
+        { id: 'lockpick', name: 'Lockpick Set', price: 75, cat: 'tech', info: 'Faster home loot (one use feel)', shops: ['pixel_tech', 'west_foundry'] },
+        { id: 'scanner', name: 'Loot Scanner', price: 140, cat: 'tech', info: 'Highlights nearby loot once', shops: ['pixel_tech'] },
+        // Luxury jewelry (store exclusive)
+        { id: 'silver_chain', name: 'Silver Chain', price: 160, cat: 'jewelry', armor: 5, romance: 8, info: '+5 Armor look, +8 romance gift', shops: ['luxe_jewel'] },
+        { id: 'gold_watch', name: 'Gold Watch', price: 320, cat: 'jewelry', romance: 22, info: '+22 Romance gift • status', shops: ['luxe_jewel'] },
+        { id: 'diamond_studs', name: 'Diamond Studs', price: 380, cat: 'jewelry', romance: 26, info: '+26 Romance gift', shops: ['luxe_jewel'] },
+        { id: 'tiara', name: 'Crystal Tiara', price: 520, cat: 'jewelry', romance: 35, info: '+35 Romance • showpiece', shops: ['luxe_jewel'] },
+        // Misc utility
+        { id: 'map_pack', name: 'District Map Pack', price: 50, cat: 'utility', info: 'Reveals quest tips on phone', shops: ['walmart', 'aero_terminal'] },
+        { id: 'umbrella', name: 'Storm Umbrella', price: 30, cat: 'utility', info: 'Less rain stamina drain', shops: ['walmart', 'target'] },
+        { id: 'camera', name: 'Pocket Camera', price: 110, cat: 'utility', info: 'Extra photo log rewards', shops: ['pixel_tech', 'target'] }
+      ];
+
+      const DATE_SPOTS = {
+        starbrew: { name: 'Starbrew Reserve', bonus: 'coffee date', romanceBonus: 4, desc: 'Warm lights, quiet corner booth, perfect espresso.' },
+        velvet_lounge: { name: 'Velvet Lounge', bonus: 'evening vibe', romanceBonus: 8, desc: 'Low lights, soft music, VIP energy.' },
+        skyline_bistro: { name: 'Skyline Bistro', bonus: 'harbor view', romanceBonus: 10, desc: 'Harbor glass, chef plates, sunset over the water.' },
+        neon_arcade: { name: 'Neon Arcade', bonus: 'playful', romanceBonus: 6, desc: 'Retro cabinets, high scores, laughing the whole time.' },
+        pixel_tech: { name: 'Pixel Tech Lounge', bonus: 'nerdy charm', romanceBonus: 5, desc: 'Quiet demo corner, good signal, better conversation.' },
+        corner_deli: { name: 'Corner Deli', bonus: 'casual', romanceBonus: 3, desc: 'Simple sandwiches, harbor breeze, easy talk.' },
+        target: { name: 'Target Café Corner', bonus: 'everyday', romanceBonus: 3, desc: 'Surprisingly cozy seating near the style floor.' }
+      };
+
+      const DEFAULT_CHAR = {
+        name: 'Alex Mercer',
+        build: 'athletic',
+        skinHex: '#fde68a',
+        topHex: '#0284c7',
+        bottomHex: '#1e3a8a',
+        shoeHex: '#f8fafc',
+        hairHex: '#1e293b',
+        hat: false,
+        glasses: false,
+        jacket: false
+      };
+
+      const CHAR_PRESETS = [
+        { id: 'street', label: 'Street Runner', data: { name: 'Kai Vance', build: 'lean', skinHex: '#f5cfa0', topHex: '#0284c7', bottomHex: '#0f172a', shoeHex: '#38bdf8', hairHex: '#1e293b', hat: true, glasses: false, jacket: false } },
+        { id: 'suburb', label: 'Suburb Local', data: { name: 'Maya Lin', build: 'athletic', skinHex: '#d99b66', topHex: '#16a34a', bottomHex: '#334155', shoeHex: '#fde047', hairHex: '#0f172a', hat: false, glasses: true, jacket: false } },
+        { id: 'striker', label: 'City Striker', data: { name: 'Vex Sterling', build: 'broad', skinHex: '#9c5a32', topHex: '#e11d48', bottomHex: '#18181b', shoeHex: '#f43f5e', hairHex: '#111827', hat: false, glasses: false, jacket: true } }
+      ];
+
+      // City grid: roads at X/Z = -60, 0, 60, 120.
+      // ONE building per block center so nothing fuses. Centers: ±30, ±90 (and 150 for edge).
+      const ESTABLISHMENTS = [
+        { id: 'starbrew', name: 'Starbrew Reserve', district: 'Downtown', x: -30, z: -30, w: 14, d: 11, h: 10, wall: 0x78350f, trim: 0xf59e0b, roof: 0x451a03, kind: 'cafe', desc: 'Artisanal espresso bar, glass windows & warm lounge booths.' },
+        { id: 'luxe_jewel', name: 'Luxe & Co. Jewelers', district: 'Downtown', x: -30, z: -90, w: 13, d: 10, h: 11, wall: 0x1e1b4b, trim: 0xfbbf24, roof: 0x0f172a, kind: 'jewelry', desc: 'Glass cases, gold & diamond counter, promise rings and wedding sets.' },
+        { id: 'corner_deli', name: 'Corner Deli', district: 'South Harbor', x: -30, z: 30, w: 14, d: 11, h: 10, wall: 0x831843, trim: 0xf472b6, roof: 0x500724, kind: 'bistro', desc: 'Harbor deli counter, fresh sandwiches, booths & quick meal combos.' },
+        { id: 'pulse_club', name: 'Pulse Nightclub', district: 'Downtown', x: -30, z: 90, w: 14, d: 11, h: 12, wall: 0x4c1d95, trim: 0xf472b6, roof: 0x2e1065, kind: 'club', desc: 'Downtown nightclub — VIP nights, music, networking, and late-hour cash tips.' },
+        { id: 'velvet_lounge', name: 'Velvet Lounge', district: 'Downtown', x: 30, z: -30, w: 14, d: 11, h: 11, wall: 0x581c87, trim: 0xe879f9, roof: 0x3b0764, kind: 'atelier', desc: 'Evening lounge, art displays, VIP bar & social hangout spot.' },
+        { id: 'apex_bank', name: 'Apex Bank', district: 'Downtown', x: 30, z: -90, w: 15, d: 11, h: 15, wall: 0x1e293b, trim: 0xfacc15, roof: 0x0f172a, kind: 'bank', desc: 'Marble lobby, teller stations, cash vault & interest/deposit desk.' },
+        { id: 'pixel_tech', name: 'Pixel Tech', district: 'Downtown', x: 30, z: 30, w: 14, d: 11, h: 12, wall: 0x1e3a8a, trim: 0x38bdf8, roof: 0x172554, kind: 'tech', desc: 'Smartphones, laptops, diagnostics & high-payout device trade-in.' },
+        { id: 'mcdonalds', name: "McDonald's", district: 'South Harbor', x: 30, z: 90, w: 14, d: 11, h: 9, wall: 0x991b1b, trim: 0xfbbf24, roof: 0x7f1d1d, kind: 'mcdonalds', desc: 'Golden Arches sign, dining booths, counter, burgers/fries & drive-thru.' },
+        { id: 'iron_gym', name: 'Iron Gym', district: 'East Midtown', x: 90, z: -30, w: 14, d: 11, h: 10, wall: 0x166534, trim: 0x4ade80, roof: 0x052e16, kind: 'gym', desc: 'Free weights, cardio racks, stamina workouts & protein shake bar.' },
+        { id: 'neon_arcade', name: 'Neon Arcade', district: 'East Midtown', x: 90, z: -90, w: 14, d: 11, h: 10, wall: 0x4c1d95, trim: 0x22d3ee, roof: 0x2e1065, kind: 'arcade', desc: 'Retro & VR cabinets, prize redemption counter & high-score challenges.' },
+        { id: 'walmart', name: 'Walmart', district: 'East Midtown', x: 90, z: 30, w: 16, d: 12, h: 11, wall: 0x1d4ed8, trim: 0xfacc15, roof: 0x1e3a8a, kind: 'walmart', desc: 'Supercenter aisles, electronics/phone counter, home goods & self-checkout.' },
+        { id: 'premier_motors', name: 'Premier Motors', district: 'East Midtown', x: 90, z: 90, w: 15, d: 11, h: 10, wall: 0x0f172a, trim: 0xfacc15, roof: 0x1e293b, kind: 'dealership', desc: 'Luxury & performance car dealership — buy legal rides and clear heat on ownership.' },
+        { id: 'target', name: 'Target', district: 'Downtown', x: -90, z: -90, w: 15, d: 11, h: 10, wall: 0xdc2626, trim: 0xf8fafc, roof: 0x991b1b, kind: 'target', desc: 'Bullseye facade, red-and-white aisles, home/style displays & checkout.' },
+        { id: 'metro_clinic', name: 'Metro Clinic', district: 'Suburbs', x: -90, z: 30, w: 14, d: 11, h: 9, wall: 0x0f766e, trim: 0x99f6e4, roof: 0x115e59, kind: 'clinic', desc: 'Walk-in urgent care bay, checkups, health packs & recovery.' },
+        { id: 'aero_terminal', name: 'Aero Terminal', district: 'Airport', x: 150, z: 90, w: 16, d: 12, h: 12, wall: 0x312e81, trim: 0x22d3ee, roof: 0x1e1b4b, kind: 'lounge', desc: 'Airport concourse, boarding desk, duty-free kiosk & lounge.' },
+        { id: 'skyline_bistro', name: 'Skyline Bistro', district: 'South Harbor', x: 150, z: 30, w: 14, d: 11, h: 11, wall: 0x9a3412, trim: 0xfdba74, roof: 0x7c2d12, kind: 'bistro', desc: 'Harbor-view dining room, chef tasting plates & patio glass.' },
+        { id: 'suburb_mart', name: 'Maple Market', district: 'Maple Suburbs', x: -90, z: -30, w: 13, d: 10, h: 8, wall: 0x166534, trim: 0xfde047, roof: 0x14532d, kind: 'bistro', desc: 'Quiet suburban market with groceries, local tips, and a friendly counter.' },
+        { id: 'metro_pd', name: 'Metro PD Station', district: 'Downtown', x: -90, z: 90, w: 16, d: 12, h: 12, wall: 0x1e3a8a, trim: 0xf8fafc, roof: 0x0f172a, kind: 'police', desc: 'Central precinct — dispatch, holding cells, armory desk. Cops roll out from here when heat rises.' },
+        { id: 'grand_hotel', name: 'Grand Metro Hotel', district: 'North District', x: -150, z: 150, w: 16, d: 12, h: 14, wall: 0x334155, trim: 0xfbbf24, roof: 0x0f172a, kind: 'lounge', desc: 'Upscale rooms, lobby bar, and overnight stays for travelers.' },
+        { id: 'page_spine', name: 'Page & Spine Books', district: 'East Midtown', x: 150, z: -30, w: 13, d: 10, h: 9, wall: 0x78350f, trim: 0xfde68a, roof: 0x451a03, kind: 'bistro', desc: 'Quiet bookstore café — novels, maps, and soft jazz.' },
+        { id: 'fresh_laundry', name: 'FreshWave Laundry', district: 'South Harbor', x: -150, z: 120, w: 12, d: 10, h: 8, wall: 0x0e7490, trim: 0xa5f3fc, roof: 0x155e75, kind: 'bistro', desc: 'Coin laundry and fold service for harbor workers.' },
+        { id: 'city_museum', name: 'Metro Heritage Museum', district: 'Downtown', x: 150, z: -120, w: 15, d: 12, h: 13, wall: 0x57534e, trim: 0xe7e5e4, roof: 0x292524, kind: 'lounge', desc: 'City history exhibits, gift desk, and quiet galleries.' },
+        { id: 'the_sleeper', name: 'The Sleeper', district: 'South Harbor', x: 30, z: 150, w: 16, d: 12, h: 16, wall: 0x1e1b4b, trim: 0xfbbf24, roof: 0x0f172a, kind: 'hotel', desc: 'Boutique hotel — book a room, sleep upstairs, lay low from the cops, or work the front desk.' },
+        { id: 'neon_velvet', name: 'Neon Velvet', district: 'West Side', x: -150, z: 180, w: 16, d: 12, h: 11, wall: 0x4a044e, trim: 0xf472b6, roof: 0x2e1065, kind: 'stripclub', desc: 'Neon stage, private booths, VIP room — home base of the Velvet Crew.' },
+        { id: 'needle_drop', name: 'Needle Drop Records', district: 'North District', x: -90, z: 150, w: 14, d: 11, h: 9, wall: 0x312e81, trim: 0x22d3ee, roof: 0x1e1b4b, kind: 'record_store', desc: 'Independent record shop with listening booths, vinyl walls and local DJ posters.' },
+        { id: 'thread_city', name: 'Thread City Streetwear', district: 'West Side', x: 90, z: -150, w: 14, d: 11, h: 9, wall: 0x292524, trim: 0xf97316, roof: 0x1c1917, kind: 'streetwear', desc: 'Sneakers, graphic tees, custom jackets and a rotating local-art wall.' }
+      ];
+
+      const HOTEL = ESTABLISHMENTS.find((e) => e.id === 'the_sleeper');
+      const POLICE_STATION = { x: -90, z: 90 };
+      const GANG_HIDEOUT = { x: -150, z: 180, name: 'Velvet Crew' };
+
+      const HOMES = [
+        { id: 'h1', name: 'Oakwood Cottage', district: 'Maple Suburbs', x: -150, z: -150, w: 12, d: 11, h: 7, price: 1800, rent: 120, wall: 0xe2e8f0, roof: 0x9a3412, loot: ['phone', 'cash', 'watch'] },
+        { id: 'h2', name: 'Birchwood Villa', district: 'Maple Suburbs', x: -120, z: -150, w: 12, d: 11, h: 8, price: 2600, rent: 170, wall: 0xfef3c7, roof: 0x1e3a8a, loot: ['laptop', 'phone', 'art'] },
+        { id: 'h3', name: 'Cul-de-Sac Manor', district: 'Maple Suburbs', x: -150, z: -120, w: 13, d: 11, h: 8, price: 3800, rent: 240, wall: 0xf1f5f9, roof: 0x334155, loot: ['bullion', 'watch', 'laptop', 'cash'] },
+        { id: 'h4', name: 'Cedar Crest House', district: 'Maple Suburbs', x: -120, z: -120, w: 12, d: 11, h: 7, price: 2100, rent: 140, wall: 0xdbeafe, roof: 0x7c2d12, loot: ['phone', 'watch', 'cash'] },
+        { id: 'h5', name: 'Harborview Home', district: 'South Harbor', x: -150, z: 90, w: 12, d: 11, h: 8, price: 3200, rent: 210, wall: 0xe0e7ff, roof: 0x0f172a, loot: ['laptop', 'art', 'cash'] },
+        { id: 'h6', name: 'Sunridge Residence', district: 'East Midtown', x: 150, z: -30, w: 12, d: 11, h: 8, price: 3500, rent: 225, wall: 0xfae8ff, roof: 0x4c1d95, loot: ['bullion', 'laptop', 'phone', 'art'] }
+      ];
+
+      const EXTRA_WALKABLE_BUILDINGS = [
+        { id: 'sub_h7', name: 'Meadowlark Bungalow', district: 'Maple Suburbs', x: -150, z: -90, w: 11, d: 10, h: 7, price: 1950, rent: 130, wall: 0xfef9c3, roof: 0x7c2d12, isHome: true, loot: ['phone', 'laptop', 'cash'] },
+        { id: 'sub_h8', name: 'Sycamore Corner House', district: 'Maple Suburbs', x: -120, z: -90, w: 11, d: 10, h: 8, price: 2750, rent: 180, wall: 0xe0f2fe, roof: 0x1e3a8a, isHome: true, loot: ['watch', 'bullion', 'phone'] },
+        { id: 'sub_h9', name: 'Pinecrest Family Home', district: 'Maple Suburbs', x: -150, z: -60, w: 11, d: 10, h: 7, price: 2300, rent: 150, wall: 0xf3e8ff, roof: 0x4c1d95, isHome: true, loot: ['art', 'cash', 'laptop'] },
+        { id: 'sub_h10', name: 'Rosewood Patio House', district: 'Maple Suburbs', x: -120, z: -60, w: 11, d: 10, h: 7, price: 2450, rent: 160, wall: 0xffedd5, roof: 0x9a3412, isHome: true, loot: ['phone', 'watch', 'art'] }
+      ];
+
+      const ALL_HOMES = HOMES.concat(EXTRA_WALKABLE_BUILDINGS);
+
+      // Landmarks on empty cells only (no shop at these coords)
+      const CITY_LANDMARKS = [
+        { id: 'west_foundry', name: 'Ironworks Foundry', district: 'West Industrial', x: -150, z: -30, w: 16, d: 12, h: 12, wall: 0x475569, roof: 0x1e293b, kind: 'foundry', role: 'Walk-In Foundry, Scrap Press & Salvage Bench' },
+        { id: 'west_depot', name: 'Westside Freight Depot', district: 'West Industrial', x: -150, z: 30, w: 16, d: 12, h: 10, wall: 0x57534e, roof: 0x292524, kind: 'depot', role: 'Walk-In Freight Hall, Cargo Manifest & Dispatch Kiosk' },
+        { id: 'mid_loft', name: 'Midtown Glass Lofts', district: 'East Midtown', x: 150, z: -90, w: 14, d: 11, h: 14, wall: 0x3b495e, roof: 0x0f172a, kind: 'loft', role: 'Walk-In Glass Lofts, Concierge & Lounge' },
+        { id: 'sub_shed', name: 'Maple Tool Shed & Garden', district: 'Maple Suburbs', x: -150, z: 60, w: 10, d: 9, h: 6, wall: 0x3f6212, roof: 0x14532d, kind: 'shed', role: 'Walk-In Greenhouse Shed, Backyard Grill, Mailbox & Tool Bench' },
+        { id: 'air_hangar_a', name: 'Hangar Alpha', district: 'Airport', x: 150, z: 150, w: 18, d: 14, h: 9, wall: 0x475569, roof: 0x1e293b, kind: 'hangar', role: 'Walk-In Aircraft Hangar, Fuel Pump & Avionics Bay' },
+        { id: 'air_tower', name: 'Skygate Control Tower', district: 'Airport', x: 90, z: 150, w: 10, d: 10, h: 20, wall: 0x64748b, roof: 0xe2e8f0, kind: 'tower', role: 'Walk-In Radar Base, Runway Beacon & Weather Desk' }
+      ];
+
+      // Towers on plaza edges — not sharing a cell with a shop
+      const SKYLINE_TOWERS = [
+        { id: 'sky_1', name: 'North Spire Tower', district: 'Downtown', x: -15, z: -15, w: 9, h: 22, d: 9, wall: 0x334155, accent: 0x38bdf8, role: 'Walk-In Observation Lobby & Sky Desk' },
+        { id: 'sky_2', name: 'Aegis Crown Tower', district: 'Downtown', x: 15, z: -15, w: 9, h: 25, d: 9, wall: 0x1e293b, accent: 0xfacc15, role: 'Walk-In Executive Atrium & Financial Ticker' },
+        { id: 'sky_3', name: 'Harbor Terraces', district: 'South Harbor', x: -15, z: 15, w: 9, h: 19, d: 9, wall: 0x475569, accent: 0x34d399, role: 'Walk-In Sky Garden & Harbor Viewpoint' },
+        { id: 'sky_4', name: 'Prism Office Block', district: 'Downtown', x: 15, z: 15, w: 9, h: 21, d: 9, wall: 0x3b495e, accent: 0xc084fc, role: 'Walk-In Media Suites & Co-Work Lounge' },
+        { id: 'sky_5', name: 'Midtown Exchange House', district: 'East Midtown', x: 150, z: -60, w: 11, h: 17, d: 11, wall: 0x475569, accent: 0xfb923c, role: 'Walk-In Commerce Hall & Parcel Terminal' },
+        { id: 'sky_6', name: 'Westline Silo & Hall', district: 'West Industrial', x: -90, z: 90, w: 11, h: 16, d: 11, wall: 0x334155, accent: 0xf43f5e, role: 'Walk-In Industrial Hall & Parts Counter' }
+      ];
+
+      const QUESTS = [
+        { id: 1, title: 'Visit Starbrew Reserve', x: -30, z: -30, reward: 120 },
+        { id: 2, title: 'Loot a Home in Maple Suburbs', x: -150, z: -150, reward: 210 },
+        { id: 3, title: 'Visit Apex Bank', x: 30, z: -90, reward: 165 },
+        { id: 4, title: 'Shop Pixel Tech & Phones', x: 30, z: 30, reward: 155 },
+        { id: 5, title: "Order at McDonald's", x: 30, z: 90, reward: 150 },
+        { id: 6, title: 'Explore Walmart & Target', x: 90, z: 30, reward: 190 }
+      ];
+
+      const EVENTS = [
+        { title: 'City Market Day: +25% Loot & Tips', mult: 1.25 },
+        { title: 'Heist Surge: +30% Loot Payouts', mult: 1.30 },
+        { title: 'Airport Rush: +20% Quest Bonus', mult: 1.20 },
+        { title: 'Romance Week: +15% Date & Gift Romance', mult: 1.15, romanceMult: 1.35 },
+        { title: 'Harbor Festival: Free energy at bistros', mult: 1.10 },
+        { title: 'Tech Expo: Pixel Tech tips pay double', mult: 1.25 },
+        { title: 'Quiet Night: NPCs more open to deep talk', mult: 1.05 },
+        { title: 'Police Sweep: Traffic hits harder', mult: 0.95 }
+      ];
+
+      const state = {
+        cash: 350,
+        bankBalance: 500,
+        hp: 100,
+        maxHp: 100,
+        armor: 0,
+        stamina: 100,
+        timeMinutes: 10 * 60 + 30,
+        weather: 'Clear',
+        camMode: '3rd',
+        camZoom: 1,
+        wanted: 0,
+        wantedDecay: 0,
+        ownedCars: [],
+        clubCooldown: 0,
+        hudHidden: false,
+        cleanMode: false,
+        radarOpen: true,
+        radarCollapsed: false,
+        radarExpanded: false,
+        questIdx: 0,
+        doneQuests: [],
+        activeShift: null,
+        airplaneOwned: false,
+        planeAltitude: 0,
+        weapon: null,       // 'pistol' | 'shotgun' | null
+        ammo: 0,
+        fireCooldown: 0,
+        inGang: false,
+        gangRep: 0,
+        eventIdx: 0,
+        eventSec: 50,
+        phoneTab: 'gps',
+        streetEventTimer: 28,
+        activeBrawl: null,
+        torchOn: false,
+        photoLog: ['10:30 AM — Arrived in sunlit Metro City plaza.'],
+        character: { ...DEFAULT_CHAR },
+        relationships: {},
+        npcHistory: {},
+        followingNpcId: null,
+        dating: {
+          partnerId: null,
+          marriedTo: null,
+          stage: 0,
+          points: {},
+          lastDate: 0,
+          anniversary: 0
+        },
+        owned: [],
+        rented: [],
+        bag: { medkit: 1, coffee: 1, vest: 0, flowers: 0, chocolates: 0, ring: 0, bandage: 0, stim: 0, energy_drink: 0, burger: 0, protein: 0, helmet: 0, sneakers: 0, ring: 0, wedding_band: 0, phone_upgrade: 0, lockpick: 0, scanner: 0, silver_chain: 0, gold_watch: 0, diamond_studs: 0, tiara: 0, map_pack: 0, umbrella: 0, camera: 0, pistol: 0, shotgun: 0, ammo_box: 0, smg: 0, rifle: 0, heavy_rifle: 0, launcher: 0 },
+        loot: [],
+        player: {
+          x: 0,
+          z: 8,
+          vx: 0,
+          vz: 0,
+          yaw: 0,
+          pitch: 0,
+          y: 0,
+          vy: 0,
+          yv: 0,
+          speed: 11.5,
+          runMult: 1.65,
+          carId: null,
+          invuln: 0,
+          flash: 0,
+          shake: 0,
+          shakeAmp: 0
+        }
+      };
+
+      function wrapAngle(a) {
+        if (!Number.isFinite(a)) return 0;
+        while (a > Math.PI) a -= Math.PI * 2;
+        while (a < -Math.PI) a += Math.PI * 2;
+        return a;
+      }
+
+      function sanitizeNum(v, fallback = 0) {
+        return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+      }
+
+      function fmtTime(mins) {
+        const total = ((Math.floor(sanitizeNum(mins, 630)) % 1440) + 1440) % 1440;
+        const h24 = Math.floor(total / 60);
+        const m = total % 60;
+        const ap = h24 >= 12 ? 'PM' : 'AM';
+        const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+        return `${h12}:${String(m).padStart(2, '0')} ${ap}`;
+      }
+
+      const NPC_PROFILES = {
+        n19: {
+          role: 'Night Manager • The Sleeper',
+          personality: 'Calm, polished & never misses a face',
+          favGift: 'chocolates',
+          perkType: 'tip',
+          trust: 55,
+          baseScore: 12,
+          greet: {
+            nemesis: 'You are not welcome at this desk. Move along.',
+            rival: 'Check out is that way, if you are leaving.',
+            stranger: 'Welcome to The Sleeper. Rooms are upstairs — just ask at the desk.',
+            acquaintance: 'Good to see you again! Need a room, or just passing through?',
+            friend: 'Always a pleasure. I kept a quiet room for you.',
+            ally: 'My favorite guest! Anything you need, the suite is yours.'
+          },
+          chat: { positive: 'Smiles. "Nights here are quiet — good company helps."', negative: 'Straightens up. "Please keep it civil in my lobby."' },
+          deep: { positive: 'Leans in. "Half the city passes through these doors. You learn a lot."', negative: 'Closes the guest book. "That is private."' },
+          rumor: 'Guests who tip well tend to find the penthouse suite open.',
+          tip: 'Tip: rent a key at the desk, then press E on a bed upstairs to sleep through the night. Lay Low clears your wanted level.',
+          favor: { grant: 'Slides a complimentary voucher across the desk.', deny: 'Smiles politely. "Come back when we know each other better."' },
+          spar: { pushback: 'Raises an eyebrow. "I do not scare easily."', flinch: 'Backs away. "Take what you want, just leave the guests alone!"' }
+        },
+        n1: {
+          role: 'Lead Barista • Starbrew Reserve',
+          personality: 'Warm, perceptive & loyal to regulars',
+          favGift: 'coffee',
+          perkType: 'tip',
+          trust: 62,
+          baseScore: 16,
+          romanceable: true,
+          romanceName: 'Elena',
+          dateSpots: ['starbrew', 'velvet_lounge', 'skyline_bistro'],
+          flirt: {
+            low: 'She smiles shyly. "You\'re bold—most people just order and leave."',
+            mid: 'Elena laughs and tucks a strand of hair. "Keep talking like that and I might actually look forward to my shift."',
+            high: 'She leans closer across the counter. "I\'ve been hoping you\'d say something like that."'
+          },
+          dateAccept: 'Elena\'s eyes light up. "A real date? I know the perfect spot. Meet me there."',
+          dateBusy: 'She checks the time. "I\'m still on shift—try again a little later?"',
+          breakup: 'Elena looks down. "I get it. Take care of yourself out there."',
+          greet: {
+            nemesis: 'Do not come near my counter! After everything you pulled, we are straight-up nemeses.',
+            rival: 'Keep moving. I do not want trouble near my espresso bar.',
+            stranger: 'Hey there—new face? Welcome to Starbrew Reserve.',
+            acquaintance: 'Good to see you again! Fresh roast on the bar—looking to chat or hear street news?',
+            friend: 'Always a highlight when you drop by! Grab a spot by the glass and let us catch up.',
+            ally: 'My close ally in the city! Name it and I will hook you up on the house.'
+          },
+          chat: {
+            positive: 'Laughs and wipes down the counter. "Honestly, talking with you beats dealing with half the rush-hour crowd."',
+            negative: 'Raises an eyebrow. "Easy with the attitude—I pour hot coffee right next to here."'
+          },
+          deep: {
+            positive: 'Leans in with genuine warmth. "Running a cafe in a busy city takes grit, and it helps knowing someone reliable has your back."',
+            negative: 'Sighs and steps back. "Not really in the mood to open up when things feel tense between us."'
+          },
+          rumor: 'Heard Starbrew’s glass booth gets the best street stories, and suburban houses often leave phones, laptops, and watches right on tables.',
+          tip: 'Tip: Suburban homes in Maple Suburbs keep phones, laptops, watches, bullion, and art inside.',
+          favor: {
+            grant: 'Slips you a generous barista tip, discount perk & tops off your energy!',
+            deny: 'Shakes head gently. "Build a little more bond with me first and I will gladly spot you."'
+          },
+          spar: {
+            pushback: 'Slams the towel down. "Try that attitude again and you will be pouring your own coffee!"',
+            flinch: 'Blinks nervously. "Alright, alright—keep it down, just take what you need and go."'
+          }
+        },
+        n2: {
+          role: 'Systems Tech • Pixel Tech',
+          personality: 'Sharp, analytical & street-wired',
+          favGift: 'coffee',
+          perkType: 'stamina',
+          trust: 54,
+          baseScore: 8,
+          romanceable: true,
+          romanceName: 'Devon',
+          dateSpots: ['pixel_tech', 'neon_arcade', 'velvet_lounge'],
+          flirt: {
+            low: 'Devon raises an eyebrow behind the monitor. "Flirting with the tech? Bold bandwidth."',
+            mid: 'A rare grin. "You\'re more interesting than most of the tickets I get."',
+            high: 'Devon sets the tablet down. "Okay, you have my full attention now."'
+          },
+          dateAccept: 'Devon nods. "Alright. I know a quiet spot with good signal—and better company."',
+          dateBusy: '"Grid\'s busy right now. Rain check?"',
+          breakup: 'Devon shrugs, but the eyes say otherwise. "Cool. Systems reset."',
+          greet: {
+            nemesis: 'Zero signal for you. You crossed every line—we are full-on nemeses.',
+            rival: 'Back off my diagnostic bench. We are not on good terms.',
+            stranger: 'Yo. Bandwidth is tight today—what are we talking about?',
+            acquaintance: 'Hey. Tracking city grid traffic and tech trades—need intel, a chat, or a perk?',
+            friend: 'Solid seeing you! I map out high-value loot spots and event surges around town.',
+            ally: 'Day-one close ally! Let me boost your stamina and point out lucrative scores.'
+          },
+          chat: {
+            positive: 'Nods with a grin. "Clean vibe. Most folks sprint past without saying a word."',
+            negative: 'Frowns behind the monitor. "Not feeling that energy right now."'
+          },
+          deep: {
+            positive: 'Lowers voice slightly. "Everyone chases fast cash here, but real trust in this city is rare."',
+            negative: 'Shrugs coldly. "Save the speeches—you have not earned that much trust."'
+          },
+          rumor: 'Rumor is unlocked smartphones and pro laptops from suburban villas sell fast when City Market or Heist surges hit.',
+          tip: 'Tip: Watch the active city event timer—event multipliers stack on quest payouts and loot sales.',
+          favor: {
+            grant: 'Runs a quick energy boost and hands over a tech bounty!',
+            deny: 'Leans back. "Earn a bit more rep with me first and I will owe you one."'
+          },
+          spar: {
+            pushback: 'Crosses arms. "Bold move, zero leverage. Step back before you regret it."',
+            flinch: 'Hands up. "Okay, easy! Keep your voice down—here is a cut."'
+          }
+        },
+        n3: {
+          role: 'Vault Officer • Apex Bank',
+          personality: 'Composed, observant & tactical',
+          favGift: 'vest',
+          perkType: 'cash',
+          trust: 48,
+          baseScore: 10,
+          greet: {
+            nemesis: 'Security is alerted. We are bitter nemeses—step clear of the banking hall.',
+            rival: 'Security is watching. Keep your distance—we have tension.',
+            stranger: 'Account standing noted. Keep your visit sharp and clear.',
+            acquaintance: 'Welcome to Apex Bank. Looking for market insight, a favor, or a quick conversation?',
+            friend: 'Good to see a familiar face in the financial district.',
+            ally: 'Trusted client & close ally! Apex always has a quiet dividend for loyal friends.'
+          },
+          chat: {
+            positive: 'Gives a composed nod. "Steady head on your shoulders. That goes far in MetroBlock."',
+            negative: 'Narrows eyes. "Watch your tone inside the lobby."'
+          },
+          deep: {
+            positive: 'Speaks quietly. "Numbers never lie, and neither does consistency when someone shows up day after day."',
+            negative: 'Looks away. "I do not share personal thoughts with people acting hostile."'
+          },
+          rumor: 'Heard vault ledgers show big payouts around quests and high-value gold bullion hauls during heist surges.',
+          tip: 'Tip: Fencing stolen phones, laptops, watches, bullion, and art converts walk-in hauls into serious cash.',
+          favor: {
+            grant: 'Approves a discreet client dividend straight to your cash balance!',
+            deny: 'Shakes head. "Policy requires stronger standing before issuing favors."'
+          },
+          spar: {
+            pushback: 'Jaw tightens. "Pressing a bank officer? Bold, reckless, and going nowhere."',
+            flinch: 'Pales slightly. "Fine, keep it quiet—take the cash and leave."'
+          }
+        },
+        n4: {
+          role: 'Neighborhood Watch • Maple Suburbs',
+          personality: 'Protective, outspoken & neighborly',
+          favGift: 'medkit',
+          perkType: 'heal',
+          trust: 65,
+          baseScore: 18,
+          romanceable: true,
+          romanceName: 'Clara',
+          dateSpots: ['corner_deli', 'starbrew', 'skyline_bistro'],
+          flirt: {
+            low: 'Clara laughs. "Careful—people talk on this street."',
+            mid: 'She softens. "You\'re different from most of the drivers who just speed through."',
+            high: 'Clara steps a little closer. "I\'ve been hoping you\'d stick around the neighborhood more."'
+          },
+          dateAccept: 'Clara smiles warmly. "A proper date? I know a quiet place. Let\'s go."',
+          dateBusy: '"I\'m still watching the block. Try me a bit later."',
+          breakup: 'Clara nods slowly. "Alright. The neighborhood will still be here."',
+          greet: {
+            nemesis: 'Stay off my cul-de-sac! We are straight-up nemeses now.',
+            rival: 'I have my eye on you. Do not test the quiet of Maple Suburbs.',
+            stranger: 'Afternoon. Trying to stay out of trouble out here, I hope?',
+            acquaintance: 'Hey neighbor! Beautiful day on the cul-de-sac—strolling, chatting, or looking around?',
+            friend: 'Oh, hello! You always carry yourself so nicely around the neighborhood.',
+            ally: 'Close ally on this block! Let me patch you up if you took a knock.'
+          },
+          chat: {
+            positive: 'Smiles warmly. "That is so polite! Most drivers roar down the avenue at full speed."',
+            negative: 'Purses lips. "Well! No need to be sharp with me."'
+          },
+          deep: {
+            positive: 'Sits on the porch rail. "Keeping this neighborhood safe and welcoming takes patience, and it helps seeing folks who care."',
+            negative: 'Crosses arms. "Do not expect warm words after treating me like that."'
+          },
+          rumor: 'Word on the cul-de-sac is Cul-de-Sac Manor holds gold bullion and luxury watches inside.',
+          tip: 'Tip: Traffic cars hit hard with knockback—keep a First Aid Kit or Kevlar Vest in your bag.',
+          favor: {
+            grant: 'Tends to your bruises, restores your HP & slips you a neighborly bonus!',
+            deny: 'Wags a finger. "Get on better terms with me first and I will patch you right up."'
+          },
+          spar: {
+            pushback: 'Stands firm. "Not in my neighborhood! Try pushing someone else around."',
+            flinch: 'Steps back. "Alright, no trouble—just take it and move along!"'
+          }
+        },
+        n5: {
+          role: 'Suburban Mechanic • Maple Suburbs',
+          personality: 'Practical, blunt & loyal once earned',
+          favGift: 'vest',
+          perkType: 'tip',
+          trust: 52,
+          baseScore: 6,
+          greet: {
+            nemesis: 'You and me are bitter nemeses now. Keep your hands off my rides.',
+            rival: 'Keep clear of my tools. We have bad blood.',
+            stranger: 'What do you want? Looking for road intel or a chat?',
+            acquaintance: 'Hey! Tuning up for a cruise or working the blocks today?',
+            friend: 'Good seeing you out here! I know every street between Maple Suburbs and Aero Terminal.',
+            ally: 'Solid close ally! Whenever we cross paths I got extra cash and street smarts for you.'
+          },
+          chat: {
+            positive: 'Chuckles. "You got good instincts for this city. Stay sharp out there."',
+            negative: 'Spins wrench. "Careful how you talk when I am holding heavy iron."'
+          },
+          deep: {
+            positive: 'Wipes grease from hands. "A good ride or a good friend only holds up under pressure if you treat them right."',
+            negative: 'Grunts. "Not opening up to someone who acts like a rival."'
+          },
+          rumor: 'Heard the red Metro Coupe handles corners best if you keep speed steady through the avenues.',
+          tip: 'Tip: Walk up to a parked car and press E / ACT to drive, or use E / ACT inside open doorways to interact.',
+          favor: {
+            grant: 'Tosses you a wrench-work payout and freshens your energy!',
+            deny: 'Shrugs. "Raise your standing with me a bit and I will spot you."'
+          },
+          spar: {
+            pushback: 'Glares hard. "Try shaking me down and you will walk home limping."',
+            flinch: 'Backs up a step. "Whoa, chill—take it and go!"'
+          }
+        },
+        n6: {
+          role: 'City Guide • Metro Plaza',
+          personality: 'Upbeat, social & well-connected',
+          favGift: 'coffee',
+          perkType: 'cash',
+          trust: 68,
+          baseScore: 20,
+          romanceable: true,
+          romanceName: 'Aria',
+          dateSpots: ['velvet_lounge', 'skyline_bistro', 'neon_arcade'],
+          flirt: {
+            low: 'Aria grins. "Someone\'s feeling charming today."',
+            mid: 'She bumps your shoulder lightly. "You make the plaza feel a little brighter."',
+            high: 'Aria\'s voice softens. "I keep looking for you in the crowd now."'
+          },
+          dateAccept: 'Aria lights up. "Yes. I know every good corner of this city—let me show you one."',
+          dateBusy: '"I\'m still guiding tourists. Catch me when the plaza quiets down?"',
+          breakup: 'Aria gives a small, honest smile. "Still friends around the plaza, yeah?"',
+          greet: {
+            nemesis: 'After how you acted, we are bitter nemeses. Move along.',
+            rival: 'Move along. After how you acted, I have nothing for you.',
+            stranger: 'Hey there! Exploring Metro City today?',
+            acquaintance: 'Welcome to Metro Plaza! Walmart, Target, McDonald’s, homes, and Aero Terminal are all open.',
+            friend: 'Hey! Always great bumping into you around the plaza.',
+            ally: 'Top-tier close ally of the city! Here is a special plaza bonus for your run.'
+          },
+          chat: {
+            positive: 'Beams. "Always a good conversation with you. MetroBlock feels livelier when you are around."',
+            negative: 'Sighs. "Come on, no need to snap in the middle of the square."'
+          },
+          deep: {
+            positive: 'Smiles thoughtfully. "Every block here has its own rhythm—building real friendships makes the whole city feel like home."',
+            negative: 'Frowns. "Hard to feel upbeat when you are giving me cold shoulder energy."'
+          },
+          rumor: 'Folks say Target, Walmart, and McDonald’s all have distinct interiors, glass windows, and counters you can walk straight into.',
+          tip: 'Tip: Toggle Clean View or Hide HUD anytime if you want an unobstructed view of the skyline and glass.',
+          favor: {
+            grant: 'Hands you a city guide stipend and tops off your stamina!',
+            deny: 'Smiles gently. "Build a little more bond with me first and I will gladly help."'
+          },
+          spar: {
+            pushback: 'Steps back with a stern look. "Pushy moves do not work on me. Cool off first."',
+            flinch: 'Flashes palms. "Okay, okay—keep your head cool, here is some cash."'
+          }
+        },
+        n7: {
+          role: 'Floor Lead • Walmart',
+          personality: 'Energetic, practical & hustling',
+          favGift: 'coffee',
+          perkType: 'cash',
+          trust: 56,
+          baseScore: 12,
+          greet: {
+            nemesis: 'We are total nemeses now. Keep out of my aisles.',
+            rival: 'Keep aisles clear and step back. You are on thin ice here.',
+            stranger: 'Aisle restock is nonstop today—need help or just chatting?',
+            acquaintance: 'Welcome to Walmart! Need supplies, snacks, tech tips, or a quick chat?',
+            friend: 'Good seeing you in the aisles! Always happy to help a regular.',
+            ally: 'VIP shopper & close ally! Let me slide you a store loyalty bonus.'
+          },
+          chat: {
+            positive: 'Smiles. "You are one of the easiest folks to talk to on the whole shift."',
+            negative: 'Frowns. "Hey, no need to get snappy on the sales floor."'
+          },
+          deep: {
+            positive: 'Takes a breather by the display. "Long shifts are easier when you run into people who keep it real."',
+            negative: 'Shakes head. "Not getting into personal talk with someone acting rough."'
+          },
+          rumor: 'Heard Walmart restock runs pay solid tips and keep emergency medkits, coffee, and vests stocked.',
+          tip: 'Tip: Stocking up on snacks and medkits keeps your HP and stamina strong across long runs.',
+          favor: {
+            grant: 'Applies a store loyalty payout and freshens your stamina!',
+            deny: 'Shakes head. "Get your standing a bit higher and I will hook you up."'
+          },
+          spar: {
+            pushback: 'Stands tall. "Not happening in my store. Cool it or move along."',
+            flinch: 'Steps back. "Alright, alright—just take it and go!"'
+          }
+        },
+        n8: {
+          role: 'Style Specialist • Target',
+          personality: 'Bright, perceptive & encouraging',
+          favGift: 'medkit',
+          perkType: 'tip',
+          trust: 60,
+          baseScore: 14,
+          romanceable: true,
+          romanceName: 'Samira',
+          dateSpots: ['target', 'velvet_lounge', 'starbrew'],
+          flirt: {
+            low: 'Samira tilts her head. "Smooth. Most people just ask for the clearance rack."',
+            mid: 'She laughs. "You\'re actually kind of fun to talk to outside of work talk."',
+            high: 'Samira\'s smile lingers. "I\'ve started looking forward to your visits."'
+          },
+          dateAccept: 'Samira nods. "Okay. Let\'s do this properly—somewhere nice."',
+          dateBusy: '"Still on the floor. Swing by when my shift eases up."',
+          breakup: 'Samira exhales. "Alright. Take care of yourself out there."',
+          greet: {
+            nemesis: 'Seriously? We are nemeses after that. Step back.',
+            rival: 'Please keep your distance. We do not appreciate that attitude.',
+            stranger: 'Hey! Welcome to Target—browsing, chatting, or looking for tips?',
+            acquaintance: 'Hey there! Good to see you at Target—want to swap news or check a perk?',
+            friend: 'Always fun catching up with you! Love your energy around town.',
+            ally: 'Favorite regular & close ally! I have a little bonus perk ready for you.'
+          },
+          chat: {
+            positive: 'Grins. "Honestly, talking with you makes the whole afternoon fly by."',
+            negative: 'Raises a brow. "Whoa, easy with that tone."'
+          },
+          deep: {
+            positive: 'Smiles warmly. "I really value people who remember small details and check in when things get busy."',
+            negative: 'Looks disappointed. "That is not the kind of energy I want to share deeper thoughts with."'
+          },
+          rumor: 'Heard Sunridge Residence and Birchwood Villa keep art, laptops, and phones inside.',
+          tip: 'Tip: Check inside open-door homes for phones, laptops, watches, bullion, and art.',
+          favor: {
+            grant: 'Hands over a helpful bonus and boosts your energy!',
+            deny: 'Smiles softly. "Build a little more friendship first and I will gladly pitch in."'
+          },
+          spar: {
+            pushback: 'Shakes head firmly. "Nope, not falling for that. Step back."',
+            flinch: 'Blinks quickly. "Okay, fine—take it and keep it quiet!"'
+          }
+        },
+        n9: {
+          role: 'Shift Crew • McDonald’s',
+          personality: 'Fast-paced, friendly & upbeat',
+          favGift: 'coffee',
+          perkType: 'heal',
+          trust: 57,
+          baseScore: 11,
+          greet: {
+            nemesis: 'We are nemeses now—watch your step by the counter.',
+            rival: 'Watch your step by the counter. No trouble here.',
+            stranger: 'Grill and fries are moving non-stop—what can I get you?',
+            acquaintance: 'Welcome to McDonald’s! Hot meals, quick energy, chat, or street tips?',
+            friend: 'Hey friend! Good seeing you swing by the counter.',
+            ally: 'Crew favorite & close ally! Let me patch you up and slip you a perk.'
+          },
+          chat: {
+            positive: 'Laughs. "Good vibe every time you stop through."',
+            negative: 'Frowns. "Easy there—keep it chill at the counter."'
+          },
+          deep: {
+            positive: 'Leans on the counter. "Working a busy kitchen teaches you to appreciate solid people who keep things smooth."',
+            negative: 'Shrugs. "Keep it brief if you are coming in hot like that."'
+          },
+          rumor: 'Heard grabbing a hot burger meal at McDonald’s quickly tops up both HP and stamina.',
+          tip: 'Tip: Use RUN on straightaways and watch cross-street traffic so you do not get clipped.',
+          favor: {
+            grant: 'Tosses you a hot meal boost (+25 HP) and a small tip!',
+            deny: 'Shrugs. "Build a little more rep with me first and I got you."'
+          },
+          spar: {
+            pushback: 'Crosses arms. "Try pushing someone else—not happening here."',
+            flinch: 'Steps back nervously. "Alright, okay—just take it and go!"'
+          }
+        }
+      };
+
+      function getNpcScore(npcId) {
+        const base = NPC_PROFILES[npcId]?.baseScore ?? 5;
+        const val = Number(state.relationships[npcId] ?? base);
+        return Number.isFinite(val) ? Math.max(-100, Math.min(100, Math.round(val))) : base;
+      }
+
+      function getNpcTrust(npcId) {
+        const baseTrust = NPC_PROFILES[npcId]?.trust ?? 50;
+        const score = getNpcScore(npcId);
+        return Math.max(5, Math.min(100, Math.round(baseTrust + score * 0.35)));
+      }
+
+      function getStandingTier(score) {
+        if (score <= -60) {
+          return { key: 'nemesis', label: 'Nemesis', badge: 'bg-red-950/95 text-red-200 border-red-500/50', bar: 'from-red-700 via-rose-500 to-amber-400', hint: 'Nemesis • Hostile Rivalry' };
+        }
+        if (score <= -15) {
+          return { key: 'rival', label: 'Rival', badge: 'bg-rose-950/90 text-rose-200 border-rose-500/40', bar: 'from-red-600 via-amber-400 to-emerald-400', hint: 'Rival • Guarded & Tense' };
+        }
+        if (score < 15) {
+          return { key: 'stranger', label: 'Stranger', badge: 'bg-slate-800/90 text-slate-200 border-slate-600', bar: 'from-red-600 via-amber-400 to-emerald-400', hint: 'Stranger • Getting to Know You' };
+        }
+        if (score < 40) {
+          return { key: 'acquaintance', label: 'Acquaintance', badge: 'bg-teal-950/90 text-teal-200 border-teal-500/40', bar: 'from-red-600 via-amber-400 to-emerald-400', hint: 'Acquaintance • Friendly Terms' };
+        }
+        if (score < 75) {
+          return { key: 'friend', label: 'Friend', badge: 'bg-emerald-950/90 text-emerald-200 border-emerald-500/40', bar: 'from-red-600 via-amber-400 to-emerald-400', hint: 'Friend • Hangouts & Favors' };
+        }
+        return { key: 'ally', label: 'Close Ally', badge: 'bg-sky-950/95 text-sky-200 border-sky-400/50', bar: 'from-red-600 via-amber-400 to-sky-400', hint: 'Close Ally • VIP Perks & Escort' };
+      }
+
+      const cops = []; // police / SWAT units
+
+      function raiseWanted(amount = 1) {
+        const prev = state.wanted;
+        state.wanted = Math.min(5, state.wanted + amount);
+        state.wantedDecay = 28 + state.wanted * 14;
+        if (state.wanted > prev) {
+          toast(`Wanted level: ${'★'.repeat(state.wanted)}${'☆'.repeat(5 - state.wanted)}`);
+          ensureCopsForWanted();
+        }
+      }
+
+      function clearWanted() {
+        if (state.wanted > 0) {
+          state.wanted = 0;
+          state.wantedDecay = 0;
+          despawnAllCops();
+          toast('Wanted level cleared — heat is gone.');
+        }
+      }
+
+      function openCheatMenu() {
+        openPanel('phone-modal');
+        renderPhone('chest');
+      }
+
+      const militaryVehicles = [];
+      const artilleryShells = [];
+      function spawnMilitaryVehicle(kind) {
+        if (!scene || !T) return;
+        const g = new T.Group();
+        const olive = stdMat(0x34452d,{roughness:.82,metalness:.25});
+        const dark = stdMat(0x17212a,{roughness:.7,metalness:.35});
+        const glass = stdMat(0x8dd3e8,{roughness:.15,metalness:.25,transparent:true,opacity:.62});
+        const metal = stdMat(0x64748b,{roughness:.55,metalness:.65});
+        const addBox=(w,h,d,x,y,z,mat=olive)=>{const m=new T.Mesh(boxGeo(w,h,d),mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;g.add(m);return m;};
+        const addCylinder=(r1,r2,len,x,y,z,mat=dark,rotX=Math.PI/2)=>{const m=new T.Mesh(new T.CylinderGeometry(r1,r2,len,12),mat);m.position.set(x,y,z);m.rotation.x=rotX;g.add(m);return m;};
+        let rotors=[];
+        if(kind==='helicopter'||kind==='chinook'){
+          const isChinook=kind==='chinook';
+          addBox(isChinook?2.5:1.9,1.45,isChinook?7.2:4.8,0,1.2,0,olive);
+          addBox(isChinook?2.25:1.65,1.05,1.65,0,1.8,-(isChinook?2.2:1.1),glass);
+          addBox(.22,.38,isChinook?3.8:2.8,0,2.1,isChinook?3.8:2.9,olive);
+          addBox(1.5,.16,.5,0,2.2,isChinook?5.5:4.2,olive);
+          const rotor=(x,z)=>{const hub=new T.Group();hub.position.set(x,2.25,z);const blade1=addBox(7.2,.08,.2,0,0,0,dark);hub.add(blade1);const blade2=addBox(.2,.08,7.2,0,0,0,dark);hub.add(blade2);g.add(hub);rotors.push(hub);};
+          if(isChinook){rotor(0,2.35);rotor(0,-2.35);}else rotor(0,0);
+          addBox(.12,.65,.12,0,.95,isChinook?-3.8:-2.9,dark);
+          for(let i=-1;i<=1;i++)addBox(.18,.12,.8,i*.9,.42,0,dark);
+        } else if(kind==='navy_ship'){
+          addBox(5,1.4,18,0,.8,0,dark);
+          addBox(4.3,1.3,11,0,1.8,0,olive);
+          addBox(3.4,2.2,3.5,0,3.2,-2.2,olive);
+          addBox(2.2,.5,2.3,0,4.5,-2.2,glass);
+          addBox(.35,2.3,.35,0,5.7,-2.2,metal);
+          for(const z of [-6,5]){const turret=new T.Group();turret.position.set(0,2.7,z);const base=new T.Mesh(new T.CylinderGeometry(1,1.1,.5,12),metal);turret.add(base);const barrel=addBox(.22,.22,2.5,0,.25,-1.5,dark);turret.add(barrel);g.add(turret);}
+        } else if(kind==='tank'){
+          addBox(3.1,1.0,5.2,0,1,0,dark);addBox(2.5,1.15,2.8,0,1.9,0,olive);addBox(.35,.35,4.1,0,2.25,-2.8,metal);
+          for(const side of [-1,1]){addBox(.35,.85,5.4,side*1.55,.7,0,dark);for(let i=-2;i<=2;i++)addCylinder(.42,.42,.18,side*1.75,.55,i*.85,metal,Math.PI/2);}
+        } else if(kind==='apc'){
+          addBox(2.8,1.65,5.5,0,1.15,0,olive);addBox(2.3,.65,2.6,0,2.2,-.2,glass);addBox(.65,.4,1.1,0,2.4,1.2,dark);
+          for(const side of [-1,1])for(const z of [-1.7,0,1.7])addCylinder(.48,.48,.22,side*1.45,.55,z,dark,Math.PI/2);
+        } else if(kind==='jet'){
+          addBox(1.35,.55,7,0,1.25,0,metal);addBox(8,.18,2.2,0,1.25,-.2,olive);addBox(3,.18,1.2,0,1.25,2.8,olive);addBox(.9,.55,1.4,0,1.65,-2.1,glass);
+        }
+        const px=kind==='navy_ship'?235:state.player.x-Math.sin(state.player.yaw)*11;
+        const pz=kind==='navy_ship'?0:state.player.z-Math.cos(state.player.yaw)*11;
+        g.position.set(px,kind==='navy_ship'?-0.05:0,pz);g.rotation.y=kind==='navy_ship'?Math.PI/2:state.player.yaw;scene.add(g);
+        const v={kind,mesh:g,rotors,age:0,nextFire:4+Math.random()*4,x:px,z:pz,capacity:kind==='chinook'?12:kind==='helicopter'?5:kind==='apc'?8:0,passengers:0,passengerList:[],evacuationCd:0,homeX:px,homeZ:pz,evacState:'idle'};
+        militaryVehicles.push(v);
+        toast(({helicopter:'🚁 Military helicopter deployed',chinook:'🚁 Chinook transport deployed — capacity 12',navy_ship:'⚓ Navy destroyer deployed — artillery active',tank:'🛡️ Battle tank deployed',apc:'🚙 Armored personnel carrier deployed — capacity 8',jet:'✈️ Military jet deployed'})[kind]+' nearby.');
+      }
+      function updateMilitaryVehicles(dt){
+        // A Chinook is an evacuation aircraft, not a general patrol helicopter.
+        // Global wanted levels, distant monsters, and harmless hero/NPC presence do not wake it.
+        const activeThreats = (typeof metroDangerTargets === 'function') ? metroDangerTargets() :
+          npcs.filter(n=>n&&!n.dead&&(n.isZombie||n.isCriminal||n.aggressive||n.hostileToPlayer));
+        const endangeredCivilians = npcs.filter(n=>n&&!n.dead&&!n.isZombie&&!n.isCriminal&&!n.aggressive&&
+          !n.isMilitary&&!n.isCountrySoldier&&!n.isFirefighter&&!n.inHotel&&!n.inMilitaryTransport&&
+          activeThreats.some(t=>t&&t!==n&&Math.hypot((t.x||0)-n.x,(t.z||0)-n.z)<48));
+        const dangerNow = endangeredCivilians.length > 0;
+        for(const v of militaryVehicles){v.age+=dt;for(const r of v.rotors)r.rotation.y+=dt*22;
+          if(v.kind==='chinook'){
+            v.evacuationCd=Math.max(0,(v.evacuationCd||0)-dt);
+            // Keep the aircraft and hidden passengers synchronized; NPC AI must not move passengers while aboard.
+            if(v.evacState==='idle' && dangerNow && v.evacuationCd<=0 && v.passengerList.length<v.capacity){
+              v.evacuationCd=4;
+              const room=v.capacity-v.passengerList.length;
+              // Only collect civilians who are actually close to a live threat and within pickup range.
+              const evacuees=endangeredCivilians.filter(n=>Math.hypot(n.x-v.x,n.z-v.z)<110)
+                .sort((a,b)=>Math.hypot(a.x-v.x,a.z-v.z)-Math.hypot(b.x-v.x,b.z-v.z)).slice(0,room);
+              for(const n of evacuees){n.inMilitaryTransport=true;n.inCar=true;n.mesh&&(n.mesh.visible=false);v.passengerList.push({npc:n});}
+              if(evacuees.length){v.evacTarget={x:-150,z:-145};v.evacState='outbound';toast(`🚁 Chinook evacuation: ${evacuees.length} civilians aboard — heading to the safe zone!`);}
+            }
+            if(v.evacState==='outbound' && v.evacTarget){
+              const dx=v.evacTarget.x-v.x,dz=v.evacTarget.z-v.z,dist=Math.hypot(dx,dz),step=Math.min(dist,24*dt);
+              if(dist>.8){v.x+=dx/dist*step;v.z+=dz/dist*step;}
+              else {
+                for(const passenger of v.passengerList){const n=passenger.npc;if(!n||n.dead||n.inMilitaryTransport)continue;n.x=-150+(Math.random()-.5)*18;n.z=-145+(Math.random()-.5)*18;n.inMilitaryTransport=false;n.inCar=false;if(n.mesh){n.mesh.position.set(n.x,0,n.z);n.mesh.visible=true;}}
+                const count=v.passengerList.length;v.passengerList.length=0;v.evacTarget={x:v.homeX,z:v.homeZ};v.evacState='returning';toast(`🛟 Chinook delivered ${count} civilians safely — returning for more.`);
+              }
+            } else if(v.evacState==='returning' && v.evacTarget){
+              const dx=v.evacTarget.x-v.x,dz=v.evacTarget.z-v.z,dist=Math.hypot(dx,dz),step=Math.min(dist,26*dt);
+              if(dist>.8){v.x+=dx/dist*step;v.z+=dz/dist*step;}else{v.x=v.homeX;v.z=v.homeZ;v.evacTarget=null;v.evacState='idle';}
+            }
+            for(const passenger of v.passengerList){const n=passenger.npc;if(n&&n.mesh){n.x=v.x;n.z=v.z;n.mesh.visible=false;}}
+          }
+          if(v.kind==='helicopter'||v.kind==='chinook'){v.mesh.position.y=2.4+Math.sin(v.age*2)*.18;v.mesh.position.x=v.x;v.mesh.position.z=v.z;}
+          if(v.kind==='navy_ship'&&v.age>v.nextFire){v.nextFire=v.age+7+Math.random()*4;
+            const target=[...npcs].filter(n=>!n.dead&&Math.hypot(n.x-v.x,n.z-v.z)>12).sort((a,b)=>Math.hypot(a.x-v.x,a.z-v.z)-Math.hypot(b.x-v.x,b.z-v.z))[0];
+            const tx=target?target.x:v.x+(Math.random()-.5)*24,tz=target?target.z:v.z+(Math.random()-.5)*24;
+            const shell=new T.Mesh(new T.SphereGeometry(.32,8,6),stdMat(0xffa21a,{emissive:0xff5a00,emissiveIntensity:1.8}));shell.position.set(v.mesh.position.x,5.2,v.mesh.position.z);scene.add(shell);artilleryShells.push({mesh:shell,x:tx,z:tz,t:0,duration:1.8});
+          }
+        }
+        for(let i=artilleryShells.length-1;i>=0;i--){const sh=artilleryShells[i];sh.t+=dt;const u=Math.min(1,sh.t/sh.duration);sh.mesh.position.x+=(sh.x-sh.mesh.position.x)*Math.min(1,dt*2.5);sh.mesh.position.z+=(sh.z-sh.mesh.position.z)*Math.min(1,dt*2.5);sh.mesh.position.y=Math.max(.25,5.2*(1-u)+Math.sin(u*Math.PI)*3);
+          if(u>=1){const blast=new T.Mesh(new T.SphereGeometry(1,12,8),new T.MeshBasicMaterial({color:0xff7a18,transparent:true,opacity:.72}));blast.position.set(sh.x,.8,sh.z);scene.add(blast);let scale=.2;const grow=()=>{if(!blast.parent)return;scale+=.22;blast.scale.setScalar(scale);blast.material.opacity=Math.max(0,.72-scale*.12);if(scale>4){scene.remove(blast);blast.geometry.dispose();blast.material.dispose();}else requestAnimationFrame(grow);};requestAnimationFrame(grow);
+            for(const n of npcs)if(!n.dead&&Math.hypot(n.x-sh.x,n.z-sh.z)<5)damageNpc(n,65,false,'naval artillery');for(const z of (window.zombies||[]))if(!z.dead&&Math.hypot(z.x-sh.x,z.z-sh.z)<6)damageNpc(z,90,false,'naval artillery');scene.remove(sh.mesh);sh.mesh.geometry.dispose();sh.mesh.material.dispose();artilleryShells.splice(i,1);}
+        }
+      }
+
+      function cheatSpawnCar() {
+        if (!scene || !T) return;
+        const colors = [0xef4444, 0x22c55e, 0x3b82f6, 0xf59e0b, 0xa855f7, 0x14b8a6];
+        const col = colors[(Math.random() * colors.length) | 0];
+        const g = new T.Group();
+        const body = new T.Mesh(boxGeo(2.2, 1.05, 4.4), stdMat(col, { roughness: 0.35, metalness: 0.35 }));
+        body.position.y = 0.72;
+        body.castShadow = true;
+        const cabin = new T.Mesh(boxGeo(1.85, 0.72, 2.1), stdMat(0xbae6fd, { roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.55 }));
+        cabin.position.set(0, 1.5, -0.2);
+        const wheelGeo = boxGeo(0.35, 0.72, 0.72);
+        const wheelMat = stdMat(0x0f172a, { roughness: 0.8 });
+        [[-1.12, 0.36, 1.3], [1.12, 0.36, 1.3], [-1.12, 0.36, -1.3], [1.12, 0.36, -1.3]].forEach(([wx, wy, wz]) => {
+          const wh = new T.Mesh(wheelGeo, wheelMat);
+          wh.position.set(wx, wy, wz);
+          g.add(wh);
+        });
+        g.add(body, cabin);
+        const px = state.player.x - Math.sin(state.player.yaw) * 6;
+        const pz = state.player.z - Math.cos(state.player.yaw) * 6;
+        g.position.set(px, 0, pz);
+        g.rotation.y = state.player.yaw;
+        scene.add(g);
+        const id = 'cheat_car_' + Math.random().toString(36).slice(2, 7);
+        cars.push({
+          id, name: 'Spawned Ride', color: col, drivable: true, speed: 16,
+          axis: 'z', lane: 0, dir: 1, x: px, z: pz, spawnX: px, spawnZ: pz,
+          yaw: state.player.yaw, vel: 0, mesh: g, ai: false
+        });
+        toast('Car spawned in front of you — press E to drive.');
+      }
+
+      function addNpcAppearanceDetails(group, seed = '') {
+        if (!group || !T) return null;
+        const hash = String(seed).split('').reduce((a,c)=>a+c.charCodeAt(0),0);
+        const skinTones = [0xf1c27d,0xe0ac69,0xc68642,0x8d5524,0xffdbac];
+        const skin = stdMat(skinTones[hash % skinTones.length], { roughness: 0.82 });
+        const dark = stdMat(0x172033, { roughness: 0.78 });
+        const shoe = stdMat(0x111827, { roughness: 0.9 });
+        const hair = stdMat([0x21170f,0x49301e,0x0f172a,0x8b5e34][hash % 4], { roughness: 0.95 });
+        const armGeo = boxGeo(0.2, 0.72, 0.24);
+        const leftArm = new T.Mesh(armGeo, skin); leftArm.position.set(-0.49,1.28,0);
+        const rightArm = new T.Mesh(armGeo, skin); rightArm.position.set(0.49,1.28,0);
+        leftArm.castShadow = rightArm.castShadow = true;
+        const leftHand = new T.Mesh(new T.SphereGeometry(0.12,8,6),skin); leftHand.position.set(-0.49,0.9,0);
+        const rightHand = new T.Mesh(new T.SphereGeometry(0.12,8,6),skin); rightHand.position.set(0.49,0.9,0);
+        const shoes = [];
+        for (const x of [-0.18,0.18]) { const sh = new T.Mesh(boxGeo(0.25,0.16,0.42),shoe); sh.position.set(x,0.1,-0.05); sh.castShadow=true; shoes.push(sh); }
+        const hairCap = new T.Mesh(new T.SphereGeometry(0.27,10,7,0,Math.PI*2,0,Math.PI*0.48),hair); hairCap.position.set(0,2.22,0.015);
+        group.add(leftArm,rightArm,leftHand,rightHand,...shoes,hairCap);
+        // A mix of citizens wear sunglasses; lenses are dark with a small bridge.
+        if (hash % 100 < 42) {
+          const lensMat = stdMat(0x07111f,{roughness:0.18,metalness:0.25});
+          const frameMat = stdMat(0x0b0b0b,{roughness:0.35,metalness:0.35});
+          for (const x of [-0.115,0.115]) { const lens=new T.Mesh(boxGeo(0.19,0.105,0.045),lensMat); lens.position.set(x,2.035,-0.258); group.add(lens); }
+          const bridge=new T.Mesh(boxGeo(0.08,0.035,0.05),frameMat); bridge.position.set(0,2.04,-0.26); group.add(bridge);
+          for (const x of [-0.23,0.23]) { const arm=new T.Mesh(boxGeo(0.12,0.035,0.035),frameMat); arm.position.set(x,2.04,-0.08); group.add(arm); }
+        }
+        return { leftArm, rightArm, leftHand, rightHand };
+      }
+
+      function cheatSpawnNpc(asCriminal) {
+        if (!scene || !T) return;
+        const id = (asCriminal ? 'xc_' : 'xn_') + Math.random().toString(36).slice(2, 7);
+        const name = asCriminal
+          ? ('Crew Recruit ' + id.slice(-3).toUpperCase())
+          : ('Citizen ' + id.slice(-3).toUpperCase());
+        const color = asCriminal ? 0x7f1d1d : [0x38bdf8, 0x4ade80, 0xf472b6, 0xfbbf24, 0xa78bfa][(Math.random() * 5) | 0];
+        const g = new T.Group();
+        const torso = new T.Mesh(boxGeo(0.72, 0.9, 0.46), stdMat(color, { roughness: 0.55 }));
+        torso.position.y = 1.25;
+        const head = new T.Mesh(boxGeo(0.5, 0.5, 0.5), stdMat(0xfde68a, { roughness: 0.55 }));
+        head.position.y = 1.98;
+        const legs = new T.Mesh(boxGeo(0.54, 0.8, 0.42), stdMat(0x1e293b, { roughness: 0.65 }));
+        legs.position.y = 0.4;
+        if (asCriminal) {
+          const gun = new T.Mesh(boxGeo(0.15, 0.2, 0.55), stdMat(0x334155, { roughness: 0.3, metalness: 0.6 }));
+          gun.position.set(0.45, 1.35, -0.35);
+          g.add(gun);
+        }
+        g.add(legs, torso, head);
+        addNpcAppearanceDetails(g, id);
+        const px = state.player.x - Math.sin(state.player.yaw) * 4 + (Math.random() - 0.5) * 2;
+        const pz = state.player.z - Math.cos(state.player.yaw) * 4 + (Math.random() - 0.5) * 2;
+        g.position.set(px, 0, pz);
+        scene.add(g);
+        npcs.push({
+          id, name, x: px, z: pz, color,
+          hx: px, hz: pz, homeX: px, homeZ: pz, workX: px, workZ: pz,
+          job: asCriminal ? 'gang' : 'resident', phase: asCriminal ? 'crime' : 'home',
+          hp: asCriminal ? 80 : 50, dead: false, mesh: g, bubble: null,
+          talkTimer: 0, walkTarget: null, activityTimer: 2, yaw: state.player.yaw,
+          isCriminal: !!asCriminal, fireCd: 2, inCar: false, carId: null, respawnAt: 0,
+          hostileToPlayer: false
+        });
+        toast(asCriminal ? 'Criminal spawned.' : 'NPC spawned.');
+        return npcs[npcs.length - 1];
+      }
+
+      function cheatSpawnKid() {
+        const kid = cheatSpawnNpc(false);
+        if (!kid || !kid.mesh) return;
+        kid.id = 'kid_' + Math.random().toString(36).slice(2, 8);
+        kid.name = ['Mia','Noah','Ava','Leo','Zoe','Ethan','Lily','Kai'][(Math.random()*8)|0] + ' (Child)';
+        kid.isChild = true;
+        kid.ageGroup = 'child';
+        kid.hp = 40;
+        kid.mesh.scale.set(0.68, 0.68, 0.68);
+        kid.job = 'student';
+        kid.phase = 'leisure';
+        kid.walkSpeed = 1.65;
+        toast('🧒 Child spawned.');
+        return kid;
+      }
+
+      function cheatSpawnFamily() {
+        const familyId = 'family_' + Math.random().toString(36).slice(2, 7);
+        const adults = [cheatSpawnNpc(false), cheatSpawnNpc(false)];
+        adults.forEach((adult, index) => {
+          if (!adult) return;
+          adult.name = index === 0 ? 'Family Parent' : 'Family Parent';
+          adult.isFamilyMember = true;
+          adult.familyId = familyId;
+          adult.familyRole = index === 0 ? 'parent' : 'parent';
+        });
+        const childCount = Math.random() < 0.5 ? 1 : 2;
+        for (let i = 0; i < childCount; i++) {
+          const kid = cheatSpawnKid();
+          if (!kid) continue;
+          kid.isFamilyMember = true;
+          kid.familyId = familyId;
+          kid.familyRole = 'child';
+          kid.guardianId = adults[0]?.id || adults[1]?.id || null;
+          kid.x = (adults[0]?.x || state.player.x) + (i + 1) * 1.1;
+          kid.z = (adults[0]?.z || state.player.z) + 1.2;
+          kid.hx = kid.homeX = kid.x;
+          kid.hz = kid.homeZ = kid.z;
+          if (kid.mesh) kid.mesh.position.set(kid.x, 0, kid.z);
+        }
+        toast('👨‍👩‍👧 Family spawned — parents and children are together.');
+      }
+
+      const metroAnimals = [];
+      let metroWarActive = false;
+      let metroLowGravity = false;
+      let metroSizeMode = 'normal';
+      function spawnMetroAnimal(kind, friendly) {
+        if (!scene || !T) return;
+        const g = new T.Group();
+        const fur = stdMat(kind === 'bear' ? 0x795548 : kind === 'cat' ? 0xf59e0b : kind === 'deer' ? 0x9a6b3f : 0x8b5e3c, { roughness: 0.9 });
+        const dark = stdMat(0x292524, { roughness: 0.9 });
+        const body = new T.Mesh(new T.SphereGeometry(kind === 'bear' ? 0.72 : 0.48, 10, 8), fur); body.scale.set(1.35,0.85,1); body.position.y=0.62; g.add(body);
+        const head = new T.Mesh(new T.SphereGeometry(0.34,10,8),fur); head.position.set(0,0.86,-0.55); g.add(head);
+        const snout = new T.Mesh(new T.SphereGeometry(0.13,8,6),dark); snout.position.set(0,0.78,-0.83); g.add(snout);
+        for(let k=0;k<4;k++){const leg=new T.Mesh(new T.CylinderGeometry(0.09,0.11,0.42,6),fur);leg.position.set(k<2?-0.27:0.27,0.22,k%2?-0.28:0.28);g.add(leg);}
+        if(friendly){const bowl=new T.Mesh(new T.CylinderGeometry(0.22,0.28,0.1,10),stdMat(0x60a5fa,{roughness:0.65}));bowl.position.set(0,0.08,0.55);g.add(bowl);const kibble=new T.Mesh(new T.SphereGeometry(0.09,6,5),stdMat(0xfbbf24));kibble.position.set(0,0.16,0.55);g.add(kibble);}
+        if(kind==='cat'||kind==='dog'){for(const side of [-1,1]){const ear=new T.Mesh(new T.ConeGeometry(0.12,0.28,5),fur);ear.position.set(side*0.22,1.18,-0.52);g.add(ear);}}
+        const x=state.player.x+(Math.random()-.5)*22, z=state.player.z+(Math.random()-.5)*22;
+        g.position.set(x,0,z);scene.add(g);
+        metroAnimals.push({id:'animal_'+Date.now()+'_'+Math.random(),kind,friendly:!!friendly,x,z,mesh:g,attackClock:5,moveClock:1,feedClock:3,hp:kind==='bear'?120:45});
+      }
+      // NPC role colors must never mutate materials shared by other characters.
+      function isolateCharacterMaterials(root) {
+        if (!root || !root.traverse) return;
+        root.traverse(o => {
+          if (!o.isMesh || !o.material || o.userData?.characterMaterialsIsolated) return;
+          o.material = Array.isArray(o.material) ? o.material.map(m => m ? m.clone() : m) : o.material.clone();
+          o.userData = o.userData || {};
+          o.userData.characterMaterialsIsolated = true;
+        });
+      }
+
+      function spawnCountryWar() {
+        if (!scene || !T) { toast('World is still loading.'); return; }
+        // Remove any previous battle units before starting a fresh match.
+        for (let i = npcs.length - 1; i >= 0; i--) {
+          const old = npcs[i];
+          if (!old.isCountrySoldier) continue;
+          if (old.mesh && scene) scene.remove(old.mesh);
+          if (old.bubble && scene) scene.remove(old.bubble);
+          npcs.splice(i, 1);
+        }
+        metroWarActive=true;
+        for(let side=0;side<2;side++) for(let i=0;i<7;i++) {
+          cheatSpawnNpc(true);
+          const n=npcs[npcs.length-1];
+          n.isCriminal=false; n.isCountrySoldier=true; n.faction=side===0?'USA':'CHINA'; n.hp=110; n.fireCd=0.5+Math.random();
+          n.color=side===0?0x2563eb:0xdc2626;
+          if(n.mesh){isolateCharacterMaterials(n.mesh);n.mesh.traverse(o=>{if(o.isMesh && o.material && o.material.color)o.material.color.setHex(n.color);});}
+          n.x=state.player.x+(side===0?-1:1)*(12+Math.random()*5); n.z=state.player.z+(Math.random()-.5)*18;
+          n.mesh.position.set(n.x,0,n.z); n.warTarget=null;
+        }
+        toast('🇺🇸 USA vs 🇨🇳 China battle started! Soldiers will fight each other nearby.');
+      }
+      let metroWildlifeSpawnClock=18;
+      function updateMetroCreatures(dt) {
+        metroWildlifeSpawnClock-=dt;if(metroWildlifeSpawnClock<=0&&metroAnimals.length<18){metroWildlifeSpawnClock=24+Math.random()*28;const kinds=['deer','bear','wolf','dog','cat'];spawnMetroAnimal(kinds[(Math.random()*kinds.length)|0],false);}
+        // Infected animals become hostile, spread infection by biting nearby people, and keep roaming.
+        const livingZombies=npcs.filter(n=>n&&!n.dead&&n.isZombie);
+        for(let i=metroAnimals.length-1;i>=0;i--){
+          const a=metroAnimals[i]; a.moveClock-=dt; a.attackClock-=dt; a.feedClock-=dt;
+          const pd=Math.hypot(state.player.x-a.x,state.player.z-a.z);
+          if(!a.infected&&livingZombies.some(z=>Math.hypot(z.x-a.x,z.z-a.z)<3.2)){a.infected=true;a.friendly=false;if(a.mesh)isolateCharacterMaterials(a.mesh);a.mesh?.traverse(o=>{if(o.isMesh&&o.material?.color){o.material.color.setHex(0x65a30d);o.material.emissive?.setHex(0x1a2e05);}});toast(`🧟 An animal has been infected!`);}
+          if(a.moveClock<=0){a.moveClock=1.2+Math.random()*2; if(a.infected){let target=npcs.find(n=>n&&!n.dead&&!n.isZombie&&Math.hypot(n.x-a.x,n.z-a.z)<22);const tx=target?target.x:state.player.x,tz=target?target.z:state.player.z,d=Math.max(.01,Math.hypot(tx-a.x,tz-a.z));a.x+=(tx-a.x)/d*2.2;a.z+=(tz-a.z)/d*2.2;if(d<1.8&&target&&Math.random()<.35){infectNpcWithZombie(target);}}else if(a.friendly){a.x+=(state.player.x-a.x)*0.12+(Math.random()-.5)*1.5;a.z+=(state.player.z-a.z)*0.12+(Math.random()-.5)*1.5;}else{a.x+=(Math.random()-.5)*2.5;a.z+=(Math.random()-.5)*2.5;}}
+          if(!a.friendly && a.attackClock<=0){a.attackClock=5; if(pd<4.5 && Math.random()<0.5 && !state.godMode && (state.player.invuln||0)<=0){state.hp=Math.max(0,state.hp-(a.kind==='bear'?18:9));state.player.invuln=0.8;state.player.flash=0.25;toast(`🐾 A wild ${a.kind} attacked you!`);}}
+          if(a.friendly && a.feedClock<=0){a.feedClock=7+Math.random()*5; const nearby=npcs.find(n=>!n.dead&&!n.isCriminal&&!n.isCountrySoldier&&Math.hypot(n.x-a.x,n.z-a.z)<7); if(nearby){nearby.activity=Math.random()<0.5?'petting':'feeding';nearby.activityTimer=2.5; if(a.mesh)a.mesh.rotation.y+=0.35;}}
+          if(a.mesh){a.mesh.position.set(a.x,0,a.z);a.mesh.rotation.y=Math.atan2(state.player.x-a.x,state.player.z-a.z);}
+        }
+      }
+      function updateCountryWar(dt) {
+        if(!metroWarActive)return;
+        const soldiers=npcs.filter(n=>n.isCountrySoldier&&!n.dead);
+        for(const n of soldiers){
+          const enemies=soldiers.filter(e=>e.faction!==n.faction&&!e.dead);
+          if(!enemies.length){n.dead=true;if(n.mesh)n.mesh.visible=false;continue;}
+          enemies.sort((a,b)=>Math.hypot(a.x-n.x,a.z-n.z)-Math.hypot(b.x-n.x,b.z-n.z));
+          const e=enemies[0],d=Math.hypot(e.x-n.x,e.z-n.z);
+          if(d>5){n.x+=(e.x-n.x)/d*dt*2.2;n.z+=(e.z-n.z)/d*dt*2.2;if(n.mesh){n.mesh.position.set(n.x,0,n.z);n.mesh.rotation.y=Math.atan2(e.x-n.x,e.z-n.z);}}
+          else {n.fireCd=(n.fireCd||0)-dt;if(n.fireCd<=0){n.fireCd=1.1+Math.random()*0.6;e.hp-=12+Math.random()*10;if(e.hp<=0){e.dead=true;if(e.mesh)e.mesh.visible=false;}}}
+        }
+        const livingUSA = soldiers.filter(n => n.faction === 'USA' && !n.dead).length;
+        const livingChina = soldiers.filter(n => n.faction === 'CHINA' && !n.dead).length;
+        if (livingUSA === 0 || livingChina === 0) {
+          metroWarActive = false;
+          toast(livingUSA ? '🏁 USA wins the city battle!' : livingChina ? '🏁 China wins the city battle!' : '🏁 Country battle ended in a draw!');
+        }
+      }
+
+      // ---- Prison, inmate AI, Godzilla and military event ----
+      let metroPrison = null;
+      const metroGodzillas = [];
+      const metroMilitary = [];
+      function buildMetroPrison() {
+        if (!scene || !T) return;
+        if (metroPrison && metroPrison.parent) { toast('🏛️ The prison is already built.'); return; }
+        const g = new T.Group();
+        const px = state.player.x - Math.sin(state.player.yaw) * 34;
+        const pz = state.player.z - Math.cos(state.player.yaw) * 34;
+        const fenceMat = stdMat(0x64748b,{roughness:0.8,metalness:0.45});
+        const wallMat = stdMat(0x94a3b8,{roughness:0.9});
+        const floor = new T.Mesh(boxGeo(28,0.25,22),stdMat(0x475569,{roughness:0.95})); floor.position.set(0,0.12,0); g.add(floor);
+        // Concrete outer walls with an open front gate
+        [[-14,3,0.5,6,22],[14,3,0.5,6,22],[0,3,-11,28,0.5],[-9,3,11,10,0.5],[9,3,11,10,0.5]].forEach(a=>{const m=new T.Mesh(boxGeo(a[2],a[1],a[3]),wallMat);m.position.set(a[0],a[1]/2,a[4]);g.add(m);});
+        for(let x=-13;x<=13;x+=2){const post=new T.Mesh(boxGeo(0.13,4.2,0.13),fenceMat);post.position.set(x,2.1,11);g.add(post);}
+        const sign=new T.Mesh(boxGeo(8,1.2,0.25),stdMat(0x1e293b));sign.position.set(0,5.2,11);g.add(sign);
+        const towerMat=stdMat(0x334155,{roughness:0.7});
+        for(const x of [-13,13]) for(const z of [-10,10]){const tower=new T.Mesh(boxGeo(2.2,7,2.2),towerMat);tower.position.set(x,3.5,z);g.add(tower);const lamp=new T.Mesh(new T.SphereGeometry(.35,8,6),stdMat(0xfde047,{emissive:0xf59e0b,emissiveIntensity:.45}));lamp.position.set(x,7.2,z);g.add(lamp);}
+        // Sleeping quarters: cell block, bunks, barred fronts and numbered doors.
+        const concrete=stdMat(0x9ca3af,{roughness:.95}), bunk=stdMat(0x475569,{metalness:.45,roughness:.7}), mattress=stdMat(0x64748b), bars=stdMat(0x334155,{metalness:.7,roughness:.35});
+        for(let row=0;row<2;row++) for(let col=0;col<4;col++){
+          const cx=-9+col*6, cz=-6+row*5;
+          const cell=new T.Mesh(boxGeo(5.5,3.2,.18),concrete);cell.position.set(cx,1.6,cz);g.add(cell);
+          for(let level=0;level<2;level++){
+            const frame=new T.Mesh(boxGeo(2.5,.18,1.35),bunk);frame.position.set(cx,0.65+level*1.25,cz+1.05);g.add(frame);
+            const pad=new T.Mesh(boxGeo(2.25,.16,1.15),mattress);pad.position.set(cx,0.78+level*1.25,cz+1.05);g.add(pad);
+          }
+          for(let bx=-1.1;bx<=1.1;bx+=.55){const bar=new T.Mesh(boxGeo(.09,2.5,.09),bars);bar.position.set(cx+bx,1.25,cz-1.2);g.add(bar);}
+          const number=new T.Mesh(boxGeo(.75,.42,.08),stdMat(0xfbbf24,{emissive:0x854d0e,emissiveIntensity:.18}));number.position.set(cx,2.7,cz-1.3);g.add(number);
+        }
+        // Cafeteria with serving counter, tables and fixed benches.
+        const tableMat=stdMat(0x78350f,{roughness:.7}), steel=stdMat(0x94a3b8,{metalness:.65,roughness:.35});
+        const counter=new T.Mesh(boxGeo(9,1.1,1.5),steel);counter.position.set(8,.65,-6);g.add(counter);
+        for(let row=0;row<2;row++)for(let col=0;col<2;col++){
+          const tx=5+col*5,tz=1+row*5;
+          const top=new T.Mesh(boxGeo(3.3,.22,2),tableMat);top.position.set(tx,1.15,tz);g.add(top);
+          for(const sx of [-1.2,1.2])for(const sz of [-.7,.7]){const leg=new T.Mesh(boxGeo(.16,.9,.16),steel);leg.position.set(tx+sx,.58,tz+sz);g.add(leg);}
+          for(const side of [-1,1]){const seat=new T.Mesh(boxGeo(3,.18,.48),bunk);seat.position.set(tx,.65,tz+side*1.45);g.add(seat);}
+        }
+        // Fully fenced outdoor recreation yard with corner floodlights and a basketball hoop.
+        const yardFence=stdMat(0x64748b,{metalness:.65,roughness:.45});
+        for(let x=-12;x<=12;x+=2){for(const z of [-10,10]){const post=new T.Mesh(boxGeo(.12,3.8,.12),yardFence);post.position.set(x,1.9,z);g.add(post);}}
+        for(let z=-10;z<=10;z+=2){for(const x of [-12,12]){const post=new T.Mesh(boxGeo(.12,3.8,.12),yardFence);post.position.set(x,1.9,z);g.add(post);}}
+        for(const y of [1,2,3]){const rail1=new T.Mesh(boxGeo(24,.09,.09),yardFence);rail1.position.set(0,y,-10);g.add(rail1);const rail2=rail1.clone();rail2.position.z=10;g.add(rail2);const rail3=new T.Mesh(boxGeo(.09,.09,20),yardFence);rail3.position.set(-12,y,0);g.add(rail3);const rail4=rail3.clone();rail4.position.x=12;g.add(rail4);}
+        const hoop=new T.Mesh(new T.TorusGeometry(.55,.07,6,12),stdMat(0xf97316));hoop.position.set(8,3.1,8);g.add(hoop);
+        g.position.set(px,0,pz); scene.add(g); metroPrison=g; metroPrison.userData={x:px,z:pz};
+        toast('🏛️ MetroBlock Penitentiary built nearby. Inmates are arriving.');
+        for(let i=0;i<8;i++) spawnPrisonInmate();
+      }
+      function spawnPrisonInmate() {
+        if(!scene||!T)return;
+        const id='inmate_'+Math.random().toString(36).slice(2,8);
+        const g=new T.Group();
+        const orange=stdMat(0xf97316,{roughness:.75}), skin=stdMat(0xfde68a,{roughness:.6}), dark=stdMat(0x1f2937);
+        const torso=new T.Mesh(boxGeo(.78,.95,.48),orange);torso.position.y=1.28;g.add(torso);
+        const head=new T.Mesh(boxGeo(.48,.48,.48),skin);head.position.y=2.02;g.add(head);
+        const legs=new T.Mesh(boxGeo(.56,.82,.42),dark);legs.position.y=.41;g.add(legs);
+        const px=metroPrison?.userData?.x ?? state.player.x- Math.sin(state.player.yaw)*25;
+        const pz=metroPrison?.userData?.z ?? state.player.z- Math.cos(state.player.yaw)*25;
+        const x=px+(Math.random()-.5)*18,z=pz+(Math.random()-.5)*12;
+        g.position.set(x,0,z);scene.add(g);
+        const aggressive=Math.random()<.5;
+        npcs.push({id,name:'Inmate '+id.slice(-3).toUpperCase(),x,z,hx:x,hz:z,homeX:px,homeZ:pz,workX:x,workZ:z,job:'prisoner',phase:'prison',hp:75,dead:false,mesh:g,bubble:null,talkTimer:0,walkTarget:null,activityTimer:2,yaw:0,isCriminal:aggressive,isPrisonInmate:true,aggressive,attackRoll:5+Math.random()*2,attackCd:0.5,fireCd:1,inCar:false,carId:null,respawnAt:0,hostileToPlayer:false,prisonX:px,prisonZ:pz});
+      }
+      function updatePrisonSystem(dt) {
+        let aggressiveCount=0;
+        for(const n of npcs){
+          if(!n.isPrisonInmate)continue;
+          if(n.dead){
+            if(n.respawnAt && performance.now()>=n.respawnAt){
+              n.dead=false;n.corpseAt=0;n.corpseCleaned=false;n.erased=false;n.hp=75;n.aggressive=Math.random()<.5;n.isCriminal=n.aggressive;n.x=n.prisonX+(Math.random()-.5)*14;n.z=n.prisonZ+(Math.random()-.5)*10;n.attackRoll=5;n.attackCd=1;
+              if(n.mesh){n.mesh.position.set(n.x,0,n.z);n.mesh.rotation.set(0,0,0);n.mesh.visible=true;if(!n.mesh.parent)scene.add(n.mesh);}
+              n.respawnAt=0;
+            }
+            continue;
+          }
+          n.attackRoll-=dt;n.attackCd-=dt;
+          if(n.aggressive)aggressiveCount++;
+          if(n.attackRoll<=0){n.attackRoll=5;if(Math.random()<.5){n.aggressive=true;n.isCriminal=true;}}
+          if(n.aggressive){
+            let target=null,best=8;
+            for(const other of npcs){if(other===n||other.dead||other.isPrisonInmate||other.isCountrySoldier||other.isMilitary)continue;const d=Math.hypot(other.x-n.x,other.z-n.z);if(d<best){best=d;target=other;}}
+            if(target){const d=Math.max(.01,Math.hypot(target.x-n.x,target.z-n.z));if(d>1.5){n.x+=(target.x-n.x)/d*dt*2.6;n.z+=(target.z-n.z)/d*dt*2.6;}else if(n.attackCd<=0){n.attackCd=1.4;damageNpc(target,9,false,'inmate');}}
+          } else if(Math.random()<.015){n.x+=(Math.random()-.5)*1.2;n.z+=(Math.random()-.5)*1.2;}
+          if(n.mesh){n.mesh.position.set(n.x,0,n.z);if(n.aggressive&&state.player)n.mesh.rotation.y=Math.atan2(state.player.x-n.x,state.player.z-n.z);}
+        }
+        // Keep a small police response active while aggressive inmates are on the loose.
+        if(aggressiveCount>0)state.crimeWave=Math.max(state.crimeWave||0,2);else if(!metroWarActive)state.crimeWave=Math.max(0,(state.crimeWave||0)-dt*.2);
+      }
+      function clearPrisonInmates(){
+        for(let i=npcs.length-1;i>=0;i--){const n=npcs[i];if(n.isPrisonInmate){if(n.mesh&&scene)scene.remove(n.mesh);if(n.bubble&&scene)scene.remove(n.bubble);npcs.splice(i,1);}}
+        toast('🧹 All prison inmates removed.');
+      }
+      function spawnMetroGodzilla(){
+        if(!scene||!T)return;
+        const g=new T.Group(), hide=stdMat(0x166534,{roughness:.82}), belly=stdMat(0x84a98c,{roughness:.9}), eye=stdMat(0xff3b30,{emissive:0x991b1b,emissiveIntensity:1});
+        const body=new T.Mesh(new T.SphereGeometry(3.2,14,12),hide);body.scale.set(1.25,1.15,1.8);body.position.y=5;g.add(body);
+        const bellyMesh=new T.Mesh(new T.SphereGeometry(2.5,12,10),belly);bellyMesh.scale.set(1,1,.55);bellyMesh.position.set(0,4.7,-1.4);g.add(bellyMesh);
+        const head=new T.Mesh(new T.BoxGeometry(3.1,2.5,3.2),hide);head.position.set(0,7.3,-4);g.add(head);
+        const jaw=new T.Mesh(boxGeo(2.5,.65,2.1),belly);jaw.position.set(0,6.35,-5);g.add(jaw);
+        for(const side of [-1,1]){const e=new T.Mesh(new T.SphereGeometry(.25,8,6),eye);e.position.set(side*.9,7.7,-5.25);g.add(e);const arm=new T.Mesh(new T.CylinderGeometry(.75,.95,3.5,8),hide);arm.position.set(side*3.5,4.2,-2.2);arm.rotation.z=side*.35;g.add(arm);const leg=new T.Mesh(new T.CylinderGeometry(.95,1.2,3.2,8),hide);leg.position.set(side*1.65,1.7,.7);g.add(leg);}
+        for(let i=0;i<7;i++){const spike=new T.Mesh(new T.ConeGeometry(.72,2.2,5),stdMat(0x67e8f9,{emissive:0x0e7490,emissiveIntensity:.2}));spike.position.set(0,7.7-i*.35,1.1+i*.85);spike.rotation.x=Math.PI/2;g.add(spike);}
+        // Longer reptilian tail, heavy feet, claws and jagged charcoal dorsal plates.
+        const tail=new T.Mesh(new T.ConeGeometry(1.45,8.8,10),hide);tail.rotation.x=-Math.PI/2;tail.position.set(0,3.1,5.2);g.add(tail);
+        const snout=new T.Mesh(new T.BoxGeometry(2.2,1.05,2.3),hide);snout.position.set(0,6.85,-5.25);g.add(snout);
+        const nostrilMat=stdMat(0x111827);
+        for(const side of [-1,1]){const nostril=new T.Mesh(new T.SphereGeometry(.12,6,5),nostrilMat);nostril.position.set(side*.48,7.15,-6.25);g.add(nostril);const foot=new T.Mesh(new T.BoxGeometry(1.9,.55,2.3),hide);foot.position.set(side*1.65,.35,.7);g.add(foot);for(let c=-1;c<=1;c++){const claw=new T.Mesh(new T.ConeGeometry(.16,.65,5),stdMat(0xe5e7eb));claw.rotation.x=Math.PI/2;claw.position.set(side*1.65+c*.48,.24,-.45);g.add(claw);}}
+        const dorsalDark=stdMat(0x1f2937,{roughness:.95});
+        for(let i=0;i<11;i++){const h=1.5+(i%3)*.42;const plate=new T.Mesh(new T.ConeGeometry(.72,h,5),dorsalDark);plate.position.set(0,7.2-i*.35,1.1+i*.72);plate.rotation.x=Math.PI/2;g.add(plate);}
+        const x=state.player.x+(Math.random()-.5)*25,z=state.player.z-32;g.position.set(x,0,z);g.scale.setScalar(1.55);scene.add(g);
+        metroGodzillas.push({mesh:g,x,z,hp:1800,attackCd:1,roam:0});
+        toast('🦖 GODZILLA HAS ARRIVED! Buildings and crowds beware! Deploy the military!');
+      }
+      function spawnMetroMilitary(count=8){
+        if(!scene||!T)return;
+        const gx=metroGodzillas[0]?.x??state.player.x,gz=metroGodzillas[0]?.z??state.player.z-20;
+        for(let i=0;i<count;i++){
+          const g=new T.Group(), uniform=stdMat(0x365314,{roughness:.8}),skin=stdMat(0xfde68a),weapon=stdMat(0x1f2937,{metalness:.5});
+          const torso=new T.Mesh(boxGeo(.85,1.05,.5),uniform);torso.position.y=1.35;g.add(torso);const head=new T.Mesh(boxGeo(.48,.48,.48),skin);head.position.y=2.15;g.add(head);const legs=new T.Mesh(boxGeo(.58,.85,.42),uniform);legs.position.y=.42;g.add(legs);const gun=new T.Mesh(boxGeo(.16,.18,1.2),weapon);gun.position.set(.48,1.5,-.45);g.add(gun);
+          const x=gx+(Math.random()-.5)*30,z=gz+(Math.random()-.5)*30;g.position.set(x,0,z);scene.add(g);metroMilitary.push({mesh:g,x,z,hp:130,fireCd:Math.random(),speed:5.2});
+        }
+        toast('🪖 Military squad deployed! They are hunting Godzilla.');
+      }
+      function updateMetroKaiju(dt){
+        for(let gi=metroGodzillas.length-1;gi>=0;gi--){const z=metroGodzillas[gi];z.attackCd-=dt;const target=metroMilitary.length?metroMilitary.reduce((a,b)=>Math.hypot(a.x-z.x,a.z-z.z)<Math.hypot(b.x-z.x,b.z-z.z)?a:b):null;
+          const tx=target?target.x:state.player.x,tz=target?target.z:state.player.z;const d=Math.max(.01,Math.hypot(tx-z.x,tz-z.z));z.x+=(tx-z.x)/d*dt*1.45;z.z+=(tz-z.z)/d*dt*1.45;z.mesh.position.set(z.x,0,z.z);z.mesh.rotation.y=Math.atan2(tx-z.x,tz-z.z);
+          // Smash nearby city structures once, then leave the rubble clear for collision checks.
+          const groups=[ESTABLISHMENTS,ALL_HOMES,CITY_LANDMARKS,SKYLINE_TOWERS];for(const group of groups)for(const b of group){if(!b.erased&&Math.hypot(b.x-z.x,b.z-z.z)<Math.max(b.w,b.d)*.55+3){eraseBuilding(b);if(Math.random()<.35)toast('💥 Godzilla smashed a building!');}}
+          if(z.attackCd<=0){z.attackCd=1.5;for(const n of npcs){if(!n.dead&&!n.isMilitary&&Math.hypot(n.x-z.x,n.z-z.z)<7)damageNpc(n,45,false,'godzilla');}if(target&&Math.hypot(target.x-z.x,target.z-z.z)<8)target.hp-=55;}
+          if(z.hp<=0){scene.remove(z.mesh);metroGodzillas.splice(gi,1);toast('🏆 Godzilla has been defeated! The city is safe... for now.');}
+        }
+        for(let i=metroMilitary.length-1;i>=0;i--){const m=metroMilitary[i];if(m.hp<=0){if(m.mesh&&scene)scene.remove(m.mesh);metroMilitary.splice(i,1);continue;}const z=metroGodzillas[0];if(!z){m.mesh.position.set(m.x,0,m.z);continue;}const d=Math.max(.01,Math.hypot(z.x-m.x,z.z-m.z));if(d>13){m.x+=(z.x-m.x)/d*dt*m.speed;m.z+=(z.z-m.z)/d*dt*m.speed;}m.mesh.position.set(m.x,0,m.z);m.mesh.rotation.y=Math.atan2(z.x-m.x,z.z-m.z);m.fireCd-=dt;if(m.fireCd<=0&&d<55){m.fireCd=.65+Math.random()*.35;z.hp-=18;}}
+      }
+
+      // New sandbox cheats: free flight, cinematic airstrikes and hostile superhero squad.
+      let metroFlight=false;
+      const metroBombs=[];
+      const metroAvengers=[];
+      const metroDooms=[];
+      const metroUltrons=[];
+      const metroDoomBots=[];
+      const metroIronMen=[];
+      const metroThanos=[];
+      let metroHeroTalkCd=0;
+      const metroRepulsorBeams=[];
+      const metroVision
